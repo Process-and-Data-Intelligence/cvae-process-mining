@@ -15,7 +15,7 @@ blinker==1.6.3
 boolean.py==4.0
 Brotli==1.0.9
 cachetools==5.3.1
-cchardet==2.1.7
+# cchardet==2.1.7
 certifi==2023.7.22
 cffi==1.15.1
 chardet==5.2.0
