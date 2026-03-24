@@ -12,12 +12,12 @@ import numpy as np
 
 
 def circadian_workforce_distribution_distance1(
-        original_log: pd.DataFrame,
-        original_ids: EventLogIDs,
-        simulated_log: pd.DataFrame,
-        simulated_ids: EventLogIDs,
-        metric: DistanceMetric = DistanceMetric.WASSERSTEIN,
-        normalize: bool = False
+    original_log: pd.DataFrame,
+    original_ids: EventLogIDs,
+    simulated_log: pd.DataFrame,
+    simulated_ids: EventLogIDs,
+    metric: DistanceMetric = DistanceMetric.WASSERSTEIN,
+    normalize: bool = False
 ) -> float:
     """
     EMD (or Wasserstein Distance) between the distribution of the workforce by hour (number of observed active workers
