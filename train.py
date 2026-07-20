@@ -11,6 +11,31 @@ from model import VAE
 from train_utils import get_weights_cycle_linear
 from utils import move_to_device
 
+
+class TeacherForcingScheduler:
+    def __init__(self, start_ratio=1.0, end_ratio=0.01, epochs=100, mode='linear'):
+        self.start_ratio = start_ratio
+        self.end_ratio = end_ratio
+        self.epochs = epochs
+        self.mode = mode
+    # __init__
+
+    def get_ratio(self, epoch):
+        if self.mode == 'linear':
+            ratio = self.start_ratio - (self.start_ratio - self.end_ratio) * (epoch / self.epochs)
+            return max(self.end_ratio, ratio)
+        
+        elif self.mode == 'exponential':
+            return self.start_ratio * (0.95 ** epoch)
+        
+        elif self.mode == 'sigmoid':
+            k = 10 
+            ratio = k / (k + math.exp(epoch / k))
+            return max(self.end_ratio, ratio)
+    # get_ratio
+# TeacherForcingScheduler
+
+
 def train(config, dataset_info={}, checkpoint_every=10, output_dir='output', device='cpu', seed=42):
     # Dataset
     generator = torch.Generator().manual_seed(seed)
@@ -148,19 +173,27 @@ def train(config, dataset_info={}, checkpoint_every=10, output_dir='output', dev
     best_models_path = os.path.join(output_dir, 'best-models')
     os.makedirs(best_models_path, exist_ok=True)
 
+    tfr = 0.0
+    if config['TEACHER_FORCING']:
+        tfs = TeacherForcingScheduler(start_ratio=1.0, end_ratio=0.01, epochs=config['NUM_EPOCHS'], mode=config['TEACHER_FORCING_SCHEDULE_MODE'])
+
     for epoch in range(start_epoch, config['NUM_EPOCHS']):
         # Training
         train_loss = 0.0
         train_rec_loss = 0.0
         train_kl_loss = 0.0
         train_rec_loss_components = torch.tensor([0.0, 0.0, 0.0, 0.0, 0.0])
+        
+        if config['TEACHER_FORCING']:
+            tfr = tfs.get_ratio(epoch)
 
         ts_num_conformant = 0
 
         for x, y in train_loader:
+            # y contains the conditional variable
             x, y = move_to_device(x, device), y.to(device)
 
-            x_rec, mean, var = model(x, y)
+            x_rec, mean, var = model(x, y, teacher_forcing_ratio=tfr)
             x_rec, mean, var = move_to_device(x_rec, device), move_to_device(mean, device), move_to_device(var, device)
 
             rec_loss, rec_loss_components = reconstruction_loss_fn(x_rec, x)

@@ -187,10 +187,30 @@ class Decoder(nn.Module):
         self.e2res = nn.Linear(cf_dim, num_resources)
 
 
-    def forward(self, z, c=None):
+    def forward(self, z, c=None, gt_acts=None, teacher_forcing_ratio=0.0):
+        """
+        Args:
+            z (torch.Tensor): Latent vectors, shape (batch_size, z_dim).
+            c (torch.Tensor, optional): Conditional vectors, shape (batch_size, c_dim). Required when the model is conditional.
+            gt_acts (torch.Tensor, optional): Ground-truth activity sequences (one-hot), shape (batch_size, seq_len, num_activities). Used when teacher forcing is enabled.
+            teacher_forcing_ratio (float, optional): Probability in [0, 1] of using ground-truth at each decoding step. Default: 0.0.
+
+        Returns:
+            tuple: (attrs_rec, acts_rec, ts_rec, ress_rec)
+            - attrs_rec (dict): Reconstructed trace attributes; keys are attribute names and values are tensors (categorical: probabilities, numerical: scalars).
+            - acts_rec (torch.Tensor): Activity probability distributions, shape (batch_size, seq_len, num_activities) (softmax over activities).
+            - ts_rec (torch.Tensor): Reconstructed timestamps or time deltas, shape (batch_size, seq_len, 1).
+            - ress_rec (torch.Tensor): Resource probability distributions, shape (batch_size, seq_len, num_resources) (softmax over resources).
+
+        Notes:
+            - If teacher_forcing_ratio > 0, provide gt_acts to enable teacher forcing during decoding.
+            - Outputs acts_rec and ress_rec are probabilities (softmax); use argmax to obtain discrete predictions.
+        """
         # concat conditional label
         if self.is_conditional:
             z = torch.cat((z, c), dim=1)
+
+        teacher_forcing = (teacher_forcing_ratio > 0 and gt_acts is not None)
 
         t_rec = self.dropout(F.relu(self.z2t(z)))
 
@@ -210,33 +230,36 @@ class Decoder(nn.Module):
         acts_lstm_input = torch.cat((t_rec, eot_input), dim=1).view(t_rec.shape[0], 1, -1)
         acts_lstm_hidden = (torch.zeros((self.num_lstm_layers, t_rec.shape[0], self.cf_dim)).to(self.device), torch.zeros((self.num_lstm_layers, t_rec.shape[0], self.cf_dim)).to(self.device))
 
-        ress_lstm_input = torch.cat((t_rec, eot_input, eot_res_input), dim=1).view(t_rec.shape[0], 1, -1)
+        # ress_lstm_input = torch.cat((t_rec, eot_input, eot_res_input), dim=1).view(t_rec.shape[0], 1, -1)
         ress_lstm_hidden = (torch.zeros((self.num_lstm_layers, t_rec.shape[0], self.cf_dim)).to(self.device), torch.zeros((self.num_lstm_layers, t_rec.shape[0], self.cf_dim)).to(self.device))
 
-        ts_lstm_input = torch.cat((t_rec, eot_input, ts_initial), dim=1).view(t_rec.shape[0], 1, -1)
+        # ts_lstm_input = torch.cat((t_rec, eot_input, ts_initial), dim=1).view(t_rec.shape[0], 1, -1)
         ts_lstm_hidden = (torch.zeros((self.num_lstm_layers, t_rec.shape[0], self.cf_dim)).to(self.device), torch.zeros((self.num_lstm_layers, t_rec.shape[0], self.cf_dim)).to(self.device))
+        
         decoder_act_outputs, decoder_res_outputs, decoder_ts_outputs = [], [], []
-
         act_rec, res_rec, ts_rec = eot_input, eot_res_input, ts_initial
-        for _ in range(self.max_trace_length):
+        for i in range(self.max_trace_length):
             # acts lstm
             acts_lstm_output, acts_lstm_hidden = self.t2e_act(acts_lstm_input, acts_lstm_hidden)
+            act_logit = self.e2act(acts_lstm_output)
+            decoder_act_outputs.append(act_logit)
 
-            # acts "de-embedding"
-            act_rec = self.e2act(acts_lstm_output)
-            decoder_act_outputs.append(act_rec)
-            act_rec = act_rec.view(act_rec.shape[0], -1).argmax(dim=1)
-            act_rec = self.encoder_act2e(act_rec)
+            if teacher_forcing and torch.rand(1).item() < teacher_forcing_ratio:
+                act_idx = gt_acts[:, i].view(-1, 1).squeeze()
+            else:
+                act_idx = act_logit.view(act_logit.shape[0], -1).argmax(dim=1)
+
+            act_rec = self.encoder_act2e(act_idx) # activity embedding
 
             # ress lstm
             ress_lstm_input = torch.cat((t_rec, act_rec, res_rec), dim=1).view(t_rec.shape[0], 1, -1)
             ress_lstm_output, ress_lstm_hidden = self.t2e_res(ress_lstm_input, ress_lstm_hidden)
 
             # ress "de-embedding"
-            res_rec = self.e2res(ress_lstm_output)
-            decoder_res_outputs.append(res_rec)
-            res_rec = res_rec.view(res_rec.shape[0], -1).argmax(dim=1)
-            res_rec = self.encoder_res2e(res_rec)
+            res_logit = self.e2res(ress_lstm_output)
+            decoder_res_outputs.append(res_logit)
+            res_idx = res_logit.view(res_logit.shape[0], -1).argmax(dim=1)
+            res_rec = self.encoder_res2e(res_idx)
 
             # ts lstm
             ts_lstm_input = torch.cat((t_rec, act_rec, ts_rec), dim=1).view(t_rec.shape[0], 1, -1)
@@ -249,6 +272,7 @@ class Decoder(nn.Module):
 
             # feed output of step t to input of step t+1
             acts_lstm_input = torch.cat((t_rec, act_rec), dim=1).view(t_rec.shape[0], 1, -1)
+        # for
         
         acts_rec = torch.cat(decoder_act_outputs, dim=1)
         acts_rec = F.softmax(acts_rec, dim=2)
@@ -259,6 +283,7 @@ class Decoder(nn.Module):
         ts_rec = torch.cat(decoder_ts_outputs, dim=1)
 
         return attrs_rec, acts_rec, ts_rec, ress_rec
+    # forward
 
 
 class VAE(nn.Module):
@@ -317,12 +342,14 @@ class VAE(nn.Module):
         return self.encoder(x, c)
 
     # p(x|z)
-    def decode(self, z, c=None):
-        return self.decoder(z, c)
+    def decode(self, z, c=None, gt_acts=None, teacher_forcing_ratio=0.0):
+        return self.decoder(z, c, gt_acts, teacher_forcing_ratio)
 
-    def forward(self, x, c=None):
+    def forward(self, x, c=None, teacher_forcing_ratio=0.0):
         mean, var = self.encode(x, c)
         epsilon = torch.randn_like(var)
         z = mean + var*epsilon # reparametrization trick
-        
-        return self.decode(z, c), mean, var
+
+        gt_acts = x[1] if teacher_forcing_ratio > 0 else None
+
+        return self.decode(z, c, gt_acts, teacher_forcing_ratio), mean, var
