@@ -110,7 +110,7 @@ tuner = tune.Tuner(
             debug=config['EARLY_STOPPING_DEBUG'],
         ),
         checkpoint_config=CheckpointConfig(
-            num_to_keep=None,
+            num_to_keep=3,
         )
     ),
 )
