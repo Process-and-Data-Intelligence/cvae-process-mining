@@ -5,7 +5,7 @@ from typing import Dict, List
 
 from matplotlib import pyplot as plt
 
-from src.evaluation.generate_log import generate_log
+from src.generation.generate_log import generate_log
 from src.evaluation.recompute_labels_on_generated_data import recompute_labels_on_generated_data
 from src.evaluation.conformance import compute_conformance, discover_declare_model
 from src.evaluation.compute_log_distance_measure import compute_log_distance_measure
