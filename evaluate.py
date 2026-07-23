@@ -7,7 +7,7 @@ from arg_parser import build_evaluate_parser
 from evaluate_utils import evaluate_generation
 from src.configs import Config, ModelSpec, build_dataset_info, load_config
 from src.datasets.utils import load_dict_from_json
-from src.models.model import VAE
+from src.models.TraceCVAE import TraceCVAE
 
 
 def resolve_model(config: Config) -> Path:
@@ -61,7 +61,7 @@ def main():
 
     # the checkpoint is authoritative: the architecture never has to be guessed, not
     # even after a grid search
-    model = VAE(ModelSpec(**checkpoint['model_spec'])).to('cpu')
+    model = TraceCVAE(ModelSpec(**checkpoint['model_spec'])).to('cpu')
 
     model.load_state_dict(checkpoint['model_state_dict'])
 

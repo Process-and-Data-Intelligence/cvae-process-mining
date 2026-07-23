@@ -13,7 +13,7 @@ from src.configs.schema import TrainingConfig
 from src.datasets.dataset import GenericDataset
 from src.datasets.encoding import Encoding
 from src.datasets.utils import move_to_device
-from src.models.model import VAE
+from src.models.TraceCVAE import TraceCVAE
 from src.training.annealing import cyclical_linear_weights
 from src.training.loss import reconstruction_loss_fn, kl_divergence_loss_fn
 
@@ -32,7 +32,7 @@ class EpochMetrics:
 
 
 def _run_epoch(
-    model: VAE,
+    model: TraceCVAE,
     loader: DataLoader,
     *,
     is_training: bool,
@@ -137,7 +137,7 @@ def train(
 
     # Instantiate model and move it to the device
     spec = ModelSpec.build(dataset_info, params)
-    model = VAE(spec).to(device)
+    model = TraceCVAE(spec).to(device)
     
     # Define the optimizer
     optimizer = optim.Adam(model.parameters(), lr=params['lr'])
