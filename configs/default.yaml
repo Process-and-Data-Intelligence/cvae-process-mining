@@ -46,7 +46,6 @@ training:
   max_num_epochs: 20000
   num_samples: 1
   checkpoint_every: 200
-  checkpoints_to_keep: 3    # null keeps every checkpoint
   batch_size: 256
   lr: 3.0e-4
   num_kl_annealing_cycles: null   # null derives one cycle every 2500 epochs

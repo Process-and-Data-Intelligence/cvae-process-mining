@@ -1,10 +1,3 @@
-"""
-Structural constants of the pipeline.
-
-These are not configuration: they describe the fixed vocabulary the code speaks
-(the standard pm4py column names, the set of generation methods we compare against)
-and must stay identical across every run.
-"""
 from enum import Enum
 
 # Column names used by the logs we generate and by every log produced by the

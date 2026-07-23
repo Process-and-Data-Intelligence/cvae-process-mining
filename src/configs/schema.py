@@ -95,8 +95,6 @@ class TrainingConfig(Section):
     #: Number of Ray Tune samples drawn from the search space.
     num_samples: int = 1
     checkpoint_every: int = 200
-    #: How many Ray Tune checkpoints to retain. `null` keeps all of them.
-    checkpoints_to_keep: Optional[int] = 3
     batch_size: Tunable[int] = 256
     lr: Tunable[float] = 3e-4
     #: Cyclical KL annealing. `null` derives one cycle every 2500 epochs.

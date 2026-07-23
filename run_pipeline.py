@@ -5,7 +5,7 @@ import torch
 import yaml
 import ray
 from ray import tune
-from ray.air.config import CheckpointConfig, RunConfig
+from ray.air.config import RunConfig
 from ray.tune.schedulers import ASHAScheduler
 
 from arg_parser import build_train_parser
@@ -33,43 +33,45 @@ def write_report(
         f.write(text + '\n')
 
 
-def get_best_checkpoint(
+def get_best_model(
     results: tune.ResultGrid,
     full_kl_weight: float,
     metric: str = 'val_loss',
 ) -> tuple:
     """
-    Return the best checkpoint from the Ray Tune results, based on the specified metric.
-    Only checkpoints taken while evaluating the full loss function are comparable, so all others are ignored.
+    Return the path to the best model and its metrics, based on the specified metric.
+    Only epochs evaluating the full loss function are comparable, so all others are ignored.
 
     Args:
         results: The Ray Tune results.
-        full_kl_weight: The KL weight a checkpoint has to have been taken at to be
+        full_kl_weight: The KL weight an epoch has to have been evaluated at to be
             considered, that is `training.kl_annealing_full_weight`.
         metric: The metric to use for comparison. Defaults to 'val_loss'.
     Returns:
-        The (checkpoint, metrics) tuple with the lowest `metric` among
-        checkpoints whose `w_kl` reached `full_kl_weight`.
+        The (model_path, metrics) tuple with the lowest `metric` among epochs whose
+        `w_kl` reached `full_kl_weight`, `model_path` pointing to the file `train()`
+        saved for that epoch under the winning trial's directory.
     Raises:
-        RuntimeError: If no checkpoint was taken while evaluating the full
-            loss function.
+        RuntimeError: If no epoch was evaluated while at the full loss function.
     """
     best_trial = results.get_best_result(metric, 'min')
 
-    # Keep only checkpoints that were taken while evaluating the full loss function
-    candidates = [
-        checkpoint for checkpoint in best_trial.best_checkpoints
-        if math.isclose(checkpoint[1]['w_kl'], full_kl_weight)
-    ]
+    # Keep only epochs that were evaluated with the full loss function
+    history = best_trial.metrics_dataframe
+    candidates = history[history['w_kl'].apply(lambda w_kl: math.isclose(w_kl, full_kl_weight))]
 
-    if not candidates:
+    if candidates.empty:
         raise RuntimeError(
-            'no checkpoint was taken while evaluating the full loss function. '
-            'Train for longer, or lower training.checkpoint_every.'
+            'no epoch was evaluated while at the full loss function. '
+            'Train for longer.'
         )
 
-    # Return the checkpoint with the lowest value of the specified metric
-    return min(candidates, key=lambda checkpoint: checkpoint[1][metric])
+    best_epoch = candidates.loc[candidates[metric].idxmin()]
+    epoch_number = int(best_epoch['training_iteration'])
+
+    model_path = os.path.join(best_trial.path, 'best-models', f'best-model-epoch-{epoch_number}.pt')
+    metrics = {'val_loss': float(best_epoch[metric]), 'config': best_trial.metrics['config']}
+    return model_path, metrics
 
 
 def resolve_device(device: str) -> torch.device:
@@ -123,7 +125,6 @@ def main():
         train,
         dataset_info=dataset_info,
         training=config.training,
-        output_dir=str(output_dir),
         device=device,
         seed=config.seed,
     )
@@ -156,46 +157,32 @@ def main():
         run_config=RunConfig(
             storage_path=str(config.paths.raytune),
             stop=stopper,
-            checkpoint_config=CheckpointConfig(
-                num_to_keep=config.training.checkpoints_to_keep,
-            ),
         ),
     )
 
     results = tuner.fit()
 
-    best_checkpoint, best_checkpoint_metrics = get_best_checkpoint(
+    best_model_path, best_model_metrics = get_best_model(
         results, config.training.kl_annealing_full_weight,
     )
-    best_checkpoint_path = best_checkpoint.path
 
-    # Convert the Ray Tune checkpoint number into the epoch number we saved under
-    checkpoint_number = int(best_checkpoint_path[-5:])
-    epoch_number = config.training.checkpoint_every * (checkpoint_number + 1)
-
-    best_model_path = os.path.abspath(os.path.join(
-        best_checkpoint_path, '..', 'checkpoints', f'checkpoint-{epoch_number}.pt'
-    ))
-
-    # evaluate.py picks this up, so the checkpoint never has to be copied by hand
+    # evaluate.py picks this up, so the model never has to be copied by hand
     save_dict_to_json(
         {
             'dataset': dataset_info.name,
             'best_model_path': best_model_path,
-            'best_checkpoint_path': best_checkpoint_path,
-            'val_loss': best_checkpoint_metrics['val_loss'],
+            'val_loss': best_model_metrics['val_loss'],
             # The hyperparameters this model was trained with, so evaluate.py can
             # rebuild the very same architecture even after a grid search.
-            'params': best_checkpoint_metrics['config'],
+            'params': best_model_metrics['config'],
         },
         filepath=output_dir / 'best_model.json',
     )
 
     write_report([
-        f'Best trial config: {best_checkpoint_metrics["config"]}',
-        f'Best checkpoint: {best_checkpoint_path}',
-        f'Best checkpointed model: {best_model_path}',
-        f'Best trial val_loss: {best_checkpoint_metrics["val_loss"]}',
+        f'Best trial config: {best_model_metrics["config"]}',
+        f'Best model: {best_model_path}',
+        f'Best trial val_loss: {best_model_metrics["val_loss"]}',
     ], output_dir / 'stats.txt')
 
 
