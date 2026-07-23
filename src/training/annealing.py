@@ -14,9 +14,9 @@ def cyclical_linear_weights(
 ) -> np.ndarray:
     """
     Build a cyclical annealing schedule, one weight per iteration.
-
     Every cycle ramps the weight linearly from `start` to `stop` over the first `ratio`
     of the cycle, then holds it at the top for the rest of it.
+    
     Args:
         n_iter: Length of the schedule, that is the number of training epochs.
         n_cycles: Number of cycles to fit into `n_iter`.
