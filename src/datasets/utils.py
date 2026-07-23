@@ -109,6 +109,7 @@ def save_dict_to_json(d, filepath, indent=2):
     with open(filepath, mode='w') as f:
         json.dump(d, f, indent=indent)
 
+
 def load_dict_from_json(filepath):
     with open(filepath, mode='r') as f:
         return json.load(f)

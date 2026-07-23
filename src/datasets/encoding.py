@@ -1,9 +1,3 @@
-"""
-The mapping between the symbols of a dataset and the integers the model works with.
-
-Derived entirely from `DatasetInfo`, so it is the same object for every split of a
-dataset: it is built once and shared, rather than rebuilt by each `GenericDataset`.
-"""
 import copy
 import torch
 from typing import TYPE_CHECKING

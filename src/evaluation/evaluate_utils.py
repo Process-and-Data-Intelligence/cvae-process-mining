@@ -5,20 +5,18 @@ from typing import Dict, List
 
 from matplotlib import pyplot as plt
 
-from src.evaluation.utils.generate_log import generate_log
-from src.evaluation.utils.recompute_labels_on_generated_data import recompute_labels_on_generated_data
-from src.evaluation.utils.compute_conformance import compute_conformance
-from src.evaluation.utils.compute_log_distance_measure import compute_log_distance_measure
+from src.evaluation.generate_log import generate_log
+from src.evaluation.recompute_labels_on_generated_data import recompute_labels_on_generated_data
+from src.evaluation.conformance import compute_conformance, discover_declare_model
+from src.evaluation.compute_log_distance_measure import compute_log_distance_measure
 from src.plots.plot_boxplots import plot_boxplots
 from src.plots.plot_tsne import plot_tsne
 from src.plots.plot_trace_length_distribution import plot_trace_length_distribution
-from src.evaluation.utils.compute_variant_stats import compute_variant_stats
 from src.plots.plot_activity_duration_distributions import plot_activity_duration_distributions
 from src.plots.plot_resource_distribution import plot_resource_distribution
 from src.plots.plot_activity_distribution_by_resource import plot_activity_distribution_by_resource
 from src.plots.plot_trace_attribute_distributions import plot_trace_attribute_distributions
 
-from evaluation.utils.conformance import discover_declare_model
 from src.configs import (
     CONTROL_FLOW_MEASURES,
     DatasetInfo,
