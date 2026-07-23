@@ -1,13 +1,10 @@
 import os
-import sys
 import torch
 import numpy as np
 from torch.nn.functional import one_hot
 from sklearn.manifold import TSNE
 import matplotlib
 from matplotlib import pyplot as plt
-
-sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from src.datasets.dataset import GenericDataset
 from src.datasets.encoding import Encoding

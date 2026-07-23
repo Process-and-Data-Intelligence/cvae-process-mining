@@ -1,9 +1,6 @@
 import os
-import sys
 from matplotlib import pyplot as plt
 import pandas as pd
-
-sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from src.datasets.utils import read_log
 from src.datasets.utils import get_dataset_attributes_info
@@ -115,7 +112,7 @@ def plot_resource_distribution(
 if __name__ == '__main__':
     import argparse
 
-    from src.configs import build_dataset_info, load_config
+    from src.configs import build_dataset_info, load_evaluation_config
 
     parser = argparse.ArgumentParser(
         description='Plot the resource distribution of a generated log against the training log.'
@@ -129,8 +126,8 @@ if __name__ == '__main__':
                         help='resource -> role mapping csv. Plots roles instead of resources.')
     args = parser.parse_args()
 
-    config = load_config(args)
-    dataset_info = build_dataset_info(config)
+    config = load_evaluation_config(args)
+    dataset_info = build_dataset_info(config.dataset, config.paths)
 
     plot_resource_distribution(
         dataset_info.train,

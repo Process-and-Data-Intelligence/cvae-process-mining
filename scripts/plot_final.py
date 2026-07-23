@@ -1,14 +1,11 @@
 import argparse
 import copy
 import os
-import sys
 import json
 import matplotlib.pyplot as plt
 import matplotlib.patches as mpatches
 
-sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-
-from src.paths import PROJECT_ROOT, resolve_path
+from src.configs import PROJECT_ROOT, resolve_path
 
 CONFORMANCE_METRIC_KEY = 'conformance'
 CFLD_METRIC_KEY = 'cfld'

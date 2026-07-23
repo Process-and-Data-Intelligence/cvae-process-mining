@@ -1,0 +1,61 @@
+# Base training configuration, and the canonical reference for every training option.
+#
+# This is the file `run_training.py` starts from (see `src.configs.loader`): it is
+# merged with `configs/datasets/<name>.yaml` and then with whatever is passed on the
+# command line. Do not edit it to configure a single run: pass `--config` with your own
+# copy instead, or override individual values on the command line.
+#
+# See configs/evaluate.yaml for the evaluation pipeline's own base configuration.
+#
+# Conventions:
+#   - a section set to `null` disables the feature it configures;
+#   - a hyperparameter given a list is grid searched by Ray Tune.
+
+seed: 42
+
+paths:                      # relative paths are resolved against the repository root
+  datasets: datasets
+  output: output
+  raytune: raytune
+  input: input               # unused by training, kept so both pipelines share one schema
+
+dataset:
+  name: sepsis               # selects configs/datasets/<name>.yaml
+  csv_separator: ";"
+  # Column names shared by every preprocessed log; a dataset config may override them.
+  keys:
+    activity: Activity
+    resource: Resource
+    trace: Case ID
+    label: label
+    timestamp: relative_timestamp_from_previous_activity
+
+runtime:
+  device: auto               # auto | cpu | gpu
+  local: false                # run Ray in a single process, so training can be debugged
+  debug: false                # emit extra diagnostics
+
+model:
+  architecture: trace_cvae    # selects the model registered under src/models/trace_cvae
+  type: cvae                  # cvae conditions generation on the trace label, vae does not
+  num_lstm_layers: 1
+  attribute_embedding_dim: 5
+  activity_embedding_dim: 5
+  resource_embedding_dim: 5
+  control_flow_dim: 200
+  z_dim: 10
+  dropout_p: 0.05
+
+training:
+  max_num_epochs: 20000
+  num_samples: 1
+  checkpoint_every: 200
+  batch_size: 256
+  lr: 3.0e-4
+  num_kl_annealing_cycles: null   # null derives one cycle every 2500 epochs
+  kl_annealing_ratio: 0.5   # fraction of each cycle spent ramping the KL weight up
+  kl_annealing_start_weight: 0.0   # weight every cycle ramps up from
+  kl_annealing_full_weight: 1.0    # weight every cycle ramps up to and holds
+  early_stopping:           # null trains for the full max_num_epochs
+    patience: 500
+    min_delta_perc: 0.05

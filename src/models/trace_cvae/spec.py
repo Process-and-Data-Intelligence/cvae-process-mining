@@ -1,22 +1,14 @@
 from typing import TYPE_CHECKING, Any, Dict, List
+
 from pydantic import BaseModel, ConfigDict
+
+from src.models.trace_cvae.config import TraceCVAEConfig
 
 if TYPE_CHECKING:
     from src.configs.dataset_info import DatasetInfo
 
-#: Hyperparameters that define the architecture: the model half of the Ray Tune space.
-ARCHITECTURE_HYPERPARAMETERS = (
-    'num_lstm_layers',
-    'attribute_embedding_dim',
-    'activity_embedding_dim',
-    'resource_embedding_dim',
-    'control_flow_dim',
-    'z_dim',
-    'dropout_p',
-)
 
-
-class ModelSpec(BaseModel):
+class TraceCVAESpec(BaseModel):
     """Immutable, fully resolved description of the model to build."""
     model_config = ConfigDict(frozen=True, extra='forbid')
 
@@ -80,7 +72,7 @@ class ModelSpec(BaseModel):
         return self.activity_embedding_dim + self.resource_embedding_dim + 1
 
     @classmethod
-    def build(cls, dataset_info: 'DatasetInfo', params: dict) -> 'ModelSpec':
+    def build(cls, dataset_info: 'DatasetInfo', model_config: TraceCVAEConfig, params: dict) -> 'TraceCVAESpec':
         """
         Resolve the architecture of one run.
 
@@ -92,6 +84,6 @@ class ModelSpec(BaseModel):
             num_activities=dataset_info.num_activities,
             num_resources=dataset_info.num_resources,
             max_trace_length=dataset_info.max_trace_length,
-            c_dim=dataset_info.c_dim,
-            **{name: params[name] for name in ARCHITECTURE_HYPERPARAMETERS},
+            c_dim=dataset_info.num_labels if model_config.is_conditional else 0,
+            **{name: params[name] for name in TraceCVAEConfig.TUNABLE_FIELDS},
         )

@@ -1,7 +1,5 @@
-import sys
 import os
 import time
-sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from src.datasets.utils import read_log
 
@@ -46,8 +44,7 @@ def add_relative_timestamp_between_activities(
 if __name__ == '__main__':
     import argparse
 
-    from src.configs import load_config
-    from src.constants import GEN_TIMESTAMP_KEY, RELATIVE_TIMESTAMP_FROM_START_KEY
+    from src.configs import GEN_TIMESTAMP_KEY, RELATIVE_TIMESTAMP_FROM_START_KEY, load_training_config
 
     parser = argparse.ArgumentParser(
         description='Turn the absolute timestamps of a raw log into the relative ones the model consumes.'
@@ -62,7 +59,7 @@ if __name__ == '__main__':
                         help='Show a histogram of the two computed timestamps.')
     args = parser.parse_args()
 
-    config = load_config(args)
+    config = load_training_config(args)
     dataset = config.dataset
     folder = config.paths.datasets / dataset.name
     input_path = args.input or folder / 'original.csv'

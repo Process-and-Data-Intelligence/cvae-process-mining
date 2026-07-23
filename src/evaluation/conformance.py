@@ -7,7 +7,7 @@ from Declare4Py.ProcessModels.DeclareModel import DeclareModel
 from Declare4Py.ProcessMiningTasks.Discovery.DeclareMiner import DeclareMiner
 from Declare4Py.ProcessMiningTasks.ConformanceChecking.MPDeclareAnalyzer import MPDeclareAnalyzer
 
-from src.constants import GEN_ACTIVITY_KEY, GEN_TIMESTAMP_KEY, GEN_TRACE_KEY
+from src.configs import GEN_ACTIVITY_KEY, GEN_TIMESTAMP_KEY, GEN_TRACE_KEY
 from src.datasets.utils import read_log
 
 #: Declare4Py only understands logs that follow the pm4py naming convention, so every

@@ -1,20 +1,14 @@
 import argparse
 
 
-def _add_common_arguments(parser: argparse.ArgumentParser) -> None:
+def _add_shared_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument('-c', '--config', dest='config_path', default=None,
-                        help='YAML file with the settings to override. '
-                             'Defaults to configs/config.yaml when it exists.')
+                        help='Base YAML config file. Defaults to configs/train.yaml or '
+                             'configs/evaluate.yaml.')
 
     parser.add_argument('-d', '--dataset', dest='dataset', default=None,
                         help='Name of the dataset to use, i.e. the name of a file in '
                              'configs/datasets without its extension.')
-
-    parser.add_argument('--device', choices=['auto', 'cpu', 'gpu'], default=None,
-                        help='Device to run on. "auto" uses the GPU when one is available.')
-
-    parser.add_argument('--seed', type=int, default=None,
-                        help='Random seed.')
 
     parser.add_argument('--datasets-dir', dest='datasets_dir', default=None,
                         help='Folder holding one sub-folder per dataset.')
@@ -22,15 +16,21 @@ def _add_common_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument('-o', '--output', dest='output_path', default=None,
                         help='Folder for generated logs, plots and metrics.')
 
-    parser.add_argument('--debug', dest='debug', action='store_true', default=None,
-                        help='Emit extra diagnostics, such as the early stopping trace.')
+    parser.add_argument('--seed', type=int, default=None,
+                        help='Random seed.')
 
 
 def build_train_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         description='Train a conditional seq2seq VAE for process mining.'
     )
-    _add_common_arguments(parser)
+    _add_shared_arguments(parser)
+
+    parser.add_argument('--device', choices=['auto', 'cpu', 'gpu'], default=None,
+                        help='Device to run on. "auto" uses the GPU when one is available.')
+
+    parser.add_argument('--debug', dest='debug', action='store_true', default=None,
+                        help='Emit extra diagnostics, such as the early stopping trace.')
 
     parser.add_argument('-r', '--raytune', dest='raytune_path', default=None,
                         help='Folder for Ray Tune trial data and checkpoints.')
@@ -51,7 +51,7 @@ def build_evaluate_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         description='Evaluate a trained conditional seq2seq VAE for process mining.'
     )
-    _add_common_arguments(parser)
+    _add_shared_arguments(parser)
 
     parser.add_argument('-m', '--model', dest='model_path', default=None,
                         help='Checkpoint to evaluate. Defaults to the best model of '

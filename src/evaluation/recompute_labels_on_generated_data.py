@@ -1,13 +1,10 @@
-import sys
 import os
 import glob
 from datetime import timedelta
 import numpy as np
 import pm4py
 
-sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-
-from src.constants import (
+from src.configs import (
     GEN_ACTIVITY_KEY as ACTIVITY_KEY,
     GEN_TIMESTAMP_KEY as TIMESTAMP_KEY,
     GEN_TRACE_KEY as CASE_ID_KEY,

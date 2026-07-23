@@ -7,12 +7,13 @@ from torch.utils.data import DataLoader
 from torch import optim
 from ray.train import report, get_context
 
-from src.configs import DatasetInfo, ModelSpec
+from src.configs import DatasetInfo
 from src.configs.schema import TrainingConfig
 from src.datasets.dataset import GenericDataset
 from src.datasets.encoding import Encoding
 from src.datasets.utils import move_to_device
-from src.models.TraceCVAE import TraceCVAE
+from src.models import get_model_entry
+from src.models.trace_cvae.config import TraceCVAEConfig
 from src.training.annealing import cyclical_linear_weights
 from src.training.loss import reconstruction_loss_fn, kl_divergence_loss_fn
 
@@ -31,7 +32,7 @@ class EpochMetrics:
 
 
 def _run_epoch(
-    model: TraceCVAE,
+    model: torch.nn.Module,
     loader: DataLoader,
     *,
     is_training: bool,
@@ -124,12 +125,13 @@ def train(
     params,
     *,
     dataset_info: DatasetInfo,
+    model_config: TraceCVAEConfig,
     training: TrainingConfig,
     device,
     seed
 ) -> None:
     """
-    Train a TraceCVAE model on the given dataset.
+    Train the model selected by `model_config.architecture` on the given dataset.
     """
     # Datasets and dataloaders
     generator = torch.Generator().manual_seed(seed)
@@ -140,8 +142,9 @@ def train(
     val_loader = DataLoader(dataset=val_dataset, batch_size=params['batch_size'], shuffle=True, generator=generator)
 
     # Instantiate model and move it to the device
-    spec = ModelSpec.build(dataset_info, params)
-    model = TraceCVAE(spec).to(device)
+    entry = get_model_entry(model_config.architecture)
+    spec = entry.spec_class.build(dataset_info, model_config, params)
+    model = entry.model_class(spec).to(device)
     
     # Define the optimizer
     optimizer = optim.Adam(model.parameters(), lr=params['lr'])
@@ -194,8 +197,10 @@ def train(
 
         if is_new_best:
             checkpoint_data = {
-                # the architecture is saved with the weights, so that evaluate.py can
-                # rebuild the very same model without being told any hyperparameter
+                # the architecture and its spec are saved with the weights, so that
+                # evaluate.py can rebuild the very same model without being told any
+                # hyperparameter
+                'architecture': model_config.architecture,
                 'model_spec': spec.model_dump(),
                 'model_state_dict': model.state_dict(),
             }

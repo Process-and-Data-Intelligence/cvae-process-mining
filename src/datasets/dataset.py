@@ -3,7 +3,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Optional, Union
 from torch.utils.data import Dataset
 
-from src.constants import EOT_ACTIVITY, EOT_RESOURCE, PADDING_ACTIVITY, PADDING_RESOURCE
+from src.configs import EOT_ACTIVITY, EOT_RESOURCE, PADDING_ACTIVITY, PADDING_RESOURCE
 from src.datasets.utils import read_log
 
 if TYPE_CHECKING:

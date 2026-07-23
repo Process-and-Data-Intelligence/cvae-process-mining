@@ -1,12 +1,9 @@
 import os
-import sys
 import matplotlib.pyplot as plt
 from matplotlib.lines import Line2D
 from math import ceil
 
-sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-
-from src.constants import GEN_TIMESTAMP_KEY
+from src.configs import GEN_TIMESTAMP_KEY
 from src.datasets.utils import read_log
 
 def plot_activity_duration_distributions(

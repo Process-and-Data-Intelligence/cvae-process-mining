@@ -8,8 +8,7 @@ from ray import tune
 from ray.air.config import RunConfig
 from ray.tune.schedulers import ASHAScheduler
 
-from arg_parser import build_train_parser
-from src.configs import build_dataset_info, load_config
+from src.configs import build_dataset_info, build_train_parser, load_training_config
 from src.datasets.utils import save_dict_to_json
 from src.training.early_stopping import EarlyStopper
 from src.training.train import train
@@ -84,7 +83,7 @@ def resolve_device(device: str) -> torch.device:
 
 def main():
     args = build_train_parser().parse_args()
-    config = load_config(args)
+    config = load_training_config(args)
 
     device = resolve_device(config.runtime.device)
     print(f'Using device: {device}')
@@ -98,7 +97,7 @@ def main():
         yaml.safe_dump(config.model_dump(mode='json'), f, sort_keys=False)
 
     # Dataset
-    dataset_info = build_dataset_info(config)
+    dataset_info = build_dataset_info(config.dataset, config.paths)
 
     write_report([
         f'Dataset: {dataset_info.name}',
@@ -124,6 +123,7 @@ def main():
     trainable = partial(
         train,
         dataset_info=dataset_info,
+        model_config=config.model,
         training=config.training,
         device=device,
         seed=config.seed,

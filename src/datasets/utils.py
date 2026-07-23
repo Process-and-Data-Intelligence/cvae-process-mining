@@ -7,7 +7,7 @@ from os import devnull
 from pathlib import Path
 from typing import Union
 
-from src.constants import GEN_TIMESTAMP_KEY
+from src.configs.constants import GEN_TIMESTAMP_KEY
 
 def read_log(
     dataset_path: Union[str, Path],

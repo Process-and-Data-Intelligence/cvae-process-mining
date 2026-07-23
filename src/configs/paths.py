@@ -1,11 +1,11 @@
 from pathlib import Path
 
 # Repository root, i.e. the directory containing `src/`.
-PROJECT_ROOT = Path(__file__).resolve().parent.parent
+PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent
 
 CONFIGS_DIR = PROJECT_ROOT / 'configs'
-DEFAULT_CONFIG_FILE = CONFIGS_DIR / 'default.yaml'
-USER_CONFIG_FILE = CONFIGS_DIR / 'config.yaml'
+TRAIN_DEFAULT_CONFIG_FILE = CONFIGS_DIR / 'train.yaml'
+EVAL_DEFAULT_CONFIG_FILE = CONFIGS_DIR / 'evaluate.yaml'
 DATASET_CONFIGS_DIR = CONFIGS_DIR / 'datasets'
 
 

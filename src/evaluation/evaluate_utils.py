@@ -5,23 +5,24 @@ from typing import Dict, List
 
 from matplotlib import pyplot as plt
 
-from evaluation.generate_log import generate_log
-from evaluation.recompute_labels_on_generated_data import recompute_labels_on_generated_data
-from evaluation.compute_conformance import compute_conformance
-from evaluation.compute_log_distance_measure import compute_log_distance_measure
-from evaluation.plot_boxplots import plot_boxplots
-from evaluation.plot_tsne import plot_tsne
-from evaluation.plot_trace_length_distribution import plot_trace_length_distribution
-from evaluation.compute_variant_stats import compute_variant_stats
-from evaluation.plot_activity_duration_distributions import plot_activity_duration_distributions
-from evaluation.plot_resource_distribution import plot_resource_distribution
-from evaluation.plot_activity_distribution_by_resource import plot_activity_distribution_by_resource
-from evaluation.plot_trace_attribute_distributions import plot_trace_attribute_distributions
+from src.evaluation.utils.generate_log import generate_log
+from src.evaluation.utils.recompute_labels_on_generated_data import recompute_labels_on_generated_data
+from src.evaluation.utils.compute_conformance import compute_conformance
+from src.evaluation.utils.compute_log_distance_measure import compute_log_distance_measure
+from src.plots.plot_boxplots import plot_boxplots
+from src.plots.plot_tsne import plot_tsne
+from src.plots.plot_trace_length_distribution import plot_trace_length_distribution
+from src.evaluation.utils.compute_variant_stats import compute_variant_stats
+from src.plots.plot_activity_duration_distributions import plot_activity_duration_distributions
+from src.plots.plot_resource_distribution import plot_resource_distribution
+from src.plots.plot_activity_distribution_by_resource import plot_activity_distribution_by_resource
+from src.plots.plot_trace_attribute_distributions import plot_trace_attribute_distributions
 
-from evaluation.conformance import discover_declare_model
-from src.configs import Config, DatasetInfo
-from src.constants import (
+from evaluation.utils.conformance import discover_declare_model
+from src.configs import (
     CONTROL_FLOW_MEASURES,
+    DatasetInfo,
+    EvalConfig,
     EXPECTED_LOG_COUNTS,
     GEN_ACTIVITY_KEY,
     GEN_RESOURCE_KEY,
@@ -63,7 +64,7 @@ def generated_log_keys(method: Method, dataset_info: DatasetInfo):
     return GEN_TRACE_KEY, GEN_ACTIVITY_KEY, GEN_RESOURCE_KEY
 
 
-def collect_log_paths(model, config: Config, dataset_info: DatasetInfo) -> Dict[Method, List[str]]:
+def collect_log_paths(model, config: EvalConfig, dataset_info: DatasetInfo) -> Dict[Method, List[str]]:
     """
     Gather the logs to evaluate, one list per method.
 
@@ -135,7 +136,7 @@ def check_log_counts(log_paths: Dict[Method, List[str]]) -> None:
         )
 
 
-def recompute_labels(config: Config, dataset_info: DatasetInfo, log_paths) -> None:
+def recompute_labels(config: EvalConfig, dataset_info: DatasetInfo, log_paths) -> None:
     """Relabel the generated traces to measure how faithful the conditioning is."""
     output_path = config.paths.output / 'recomputed-labels'
     output_path.mkdir(parents=True, exist_ok=True)
@@ -156,7 +157,7 @@ def recompute_labels(config: Config, dataset_info: DatasetInfo, log_paths) -> No
         save_dict_to_json(results, filepath=output_path / f'recomputed-labels-{method.key}.json')
 
 
-def compute_conformances(config: Config, dataset_info: DatasetInfo, log_paths, filter_log_by):
+def compute_conformances(config: EvalConfig, dataset_info: DatasetInfo, log_paths, filter_log_by):
     """Discover a Declare model on the full log and check every generated log against it."""
     conformance = config.evaluation.metrics.conformance
     output_path = config.paths.output / 'conformance'
@@ -213,7 +214,7 @@ def compute_conformances(config: Config, dataset_info: DatasetInfo, log_paths, f
     return results
 
 
-def compute_measure(config: Config, dataset_info: DatasetInfo, log_paths, measure,
+def compute_measure(config: EvalConfig, dataset_info: DatasetInfo, log_paths, measure,
                     filter_log_by, convert_resources_to_roles=True):
     """Compute one log distance measure for every method that supports it."""
     log_distances = config.evaluation.metrics.log_distances
@@ -251,7 +252,7 @@ def compute_measure(config: Config, dataset_info: DatasetInfo, log_paths, measur
     return results
 
 
-def compute_metrics(config: Config, dataset_info: DatasetInfo, log_paths) -> dict:
+def compute_metrics(config: EvalConfig, dataset_info: DatasetInfo, log_paths) -> dict:
     """
     Compute every enabled metric, once on the full logs and once per label to filter by.
 
@@ -311,7 +312,7 @@ def compute_metrics(config: Config, dataset_info: DatasetInfo, log_paths) -> dic
     return all_results
 
 
-def plot_metric_boxplots(config: Config, metrics: dict) -> None:
+def plot_metric_boxplots(config: EvalConfig, metrics: dict) -> None:
     """Plot the metrics as boxplots, both all together and grouped by what they measure."""
     output_path = config.paths.output
 
@@ -343,7 +344,7 @@ def plot_metric_boxplots(config: Config, metrics: dict) -> None:
                 )
 
 
-def make_plots(config: Config, dataset_info: DatasetInfo, log_paths) -> None:
+def make_plots(config: EvalConfig, dataset_info: DatasetInfo, log_paths) -> None:
     """Produce every enabled plot."""
     plots = config.evaluation.plots
     output_path = config.paths.output
@@ -468,7 +469,7 @@ def make_plots(config: Config, dataset_info: DatasetInfo, log_paths) -> None:
             )
 
 
-def evaluate_generation(model, config: Config, dataset_info: DatasetInfo) -> None:
+def evaluate_generation(model, config: EvalConfig, dataset_info: DatasetInfo) -> None:
     """Generate logs with the given model and evaluate them against the test log."""
     model.eval()
 

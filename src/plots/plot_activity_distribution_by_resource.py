@@ -1,10 +1,7 @@
 import os
-import sys
 from math import ceil
 from matplotlib import pyplot as plt
 from matplotlib.lines import Line2D
-
-sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from src.datasets.utils import read_log
 

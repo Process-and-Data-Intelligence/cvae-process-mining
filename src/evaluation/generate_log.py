@@ -1,14 +1,11 @@
 import torch
 import datetime
-import sys
 import os
 import pm4py
 import pandas as pd
 
-sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-
 from scripts.preprocess_log import add_relative_timestamp_between_activities, add_trace_attribute_relative_timestamp_to_first_activity
-from src.constants import (
+from src.configs import (
     EOT_ACTIVITY,
     GEN_ACTIVITY_KEY,
     GEN_LABEL_KEY,

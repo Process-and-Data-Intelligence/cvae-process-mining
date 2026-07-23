@@ -1,5 +1,4 @@
 import os
-import sys
 import pandas as pd
 
 from log_distance_measures.config import EventLogIDs, AbsoluteTimestampType, discretize_to_hour
@@ -14,11 +13,9 @@ from log_distance_measures.cycle_time_distribution import cycle_time_distributio
 from log_distance_measures.circadian_workforce_distribution import circadian_workforce_distribution_distance
 
 # our custom cwd metric
-from evaluation.cwd_custom import circadian_workforce_distribution_distance_weekly
+from src.evaluation.cwd_custom import circadian_workforce_distribution_distance_weekly
 
-sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-
-from src.constants import GEN_TIMESTAMP_KEY, Method
+from src.configs import GEN_TIMESTAMP_KEY, Method
 from src.datasets.utils import read_log
 
 #: Methods that emit a role rather than a resource, in a column of their own.

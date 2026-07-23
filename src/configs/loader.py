@@ -1,45 +1,61 @@
 """
-Build a validated `Config` out of the YAML files and the command line.
+Build a validated `TrainConfig` or `EvalConfig` out of a YAML file and the command line.
 
 Precedence, from weakest to strongest:
 
-    schema defaults
-    < configs/default.yaml
+    configs/train.yaml or configs/evaluate.yaml (or the file given to --config)
     < configs/datasets/<name>.yaml
-    < the file given to --config (or configs/config.yaml when it exists)
     < the flags explicitly passed on the command line
+
+`--config` replaces the base file wholesale: it is a complete config, like
+`train.yaml`/`evaluate.yaml`, not an extra layer stacked on top of it.
+
+A dataset file is shared by both pipelines and may set sections for either one (e.g.
+`dataset` for training, `evaluation` for evaluation); only the section names the target
+pipeline's schema actually declares are merged in, so training silently ignores a
+dataset file's `evaluation` block and vice versa.
 
 The last point is why every argparse default is `None`: a flag that was not passed
 must not overwrite what the YAML says.
 """
 import argparse
 from pathlib import Path
-from typing import Any, Dict, Optional
+from typing import Any, Dict, Optional, Type, TypeVar
 
 import yaml
 
-from src.configs.schema import Config
-from src.paths import (
+from src.configs.paths import (
     DATASET_CONFIGS_DIR,
-    DEFAULT_CONFIG_FILE,
-    USER_CONFIG_FILE,
+    EVAL_DEFAULT_CONFIG_FILE,
+    TRAIN_DEFAULT_CONFIG_FILE,
     resolve_path,
 )
+from src.configs.schema import EvalConfig, TrainConfig
 
-#: Maps a command line destination to the path of the config field it overrides.
-CLI_OVERRIDES = {
+ConfigT = TypeVar('ConfigT', TrainConfig, EvalConfig)
+
+#: CLI destinations shared by both pipelines: dataset selection and shared paths.
+COMMON_CLI_OVERRIDES = {
     'dataset': ('dataset', 'name'),
+    'datasets_dir': ('paths', 'datasets'),
+    'output_path': ('paths', 'output'),
+    'seed': ('seed',),
+}
+
+TRAIN_CLI_OVERRIDES = {
+    **COMMON_CLI_OVERRIDES,
     'device': ('runtime', 'device'),
     'local': ('runtime', 'local'),
     'debug': ('runtime', 'debug'),
-    'seed': ('seed',),
-    'datasets_dir': ('paths', 'datasets'),
-    'output_path': ('paths', 'output'),
     'raytune_path': ('paths', 'raytune'),
-    'input_path': ('paths', 'input'),
-    'model_path': ('evaluation', 'model_path'),
     'epochs': ('training', 'max_num_epochs'),
     'num_samples': ('training', 'num_samples'),
+}
+
+EVAL_CLI_OVERRIDES = {
+    **COMMON_CLI_OVERRIDES,
+    'model_path': ('evaluation', 'model_path'),
+    'input_path': ('paths', 'input'),
 }
 
 
@@ -74,14 +90,14 @@ def _set_in(target: Dict[str, Any], path: tuple, value: Any) -> None:
     target[path[-1]] = value
 
 
-def cli_overrides(args: Optional[argparse.Namespace]) -> Dict[str, Any]:
+def cli_overrides(args: Optional[argparse.Namespace], table: Dict[str, tuple]) -> Dict[str, Any]:
     """Turn the flags that were actually passed into a nested override dict."""
     overrides: Dict[str, Any] = {}
 
     if args is None:
         return overrides
 
-    for dest, path in CLI_OVERRIDES.items():
+    for dest, path in table.items():
         value = getattr(args, dest, None)
 
         if value is not None:
@@ -102,32 +118,53 @@ def dataset_config_file(name: str) -> Path:
     return path
 
 
-def load_config(args: Optional[argparse.Namespace] = None) -> Config:
+def _load_config(
+    args: Optional[argparse.Namespace],
+    *,
+    default_file: Path,
+    schema: Type[ConfigT],
+    cli_overrides_table: Dict[str, tuple],
+) -> ConfigT:
     """Assemble and validate the configuration for this run."""
-    defaults = read_yaml(DEFAULT_CONFIG_FILE)
+    base_file = getattr(args, 'config_path', None)
+    base_file = resolve_path(base_file) if base_file is not None else default_file
+    base = read_yaml(base_file)
 
-    user_config_file = getattr(args, 'config_path', None)
-    user_config_file = (
-        resolve_path(user_config_file) if user_config_file is not None
-        else USER_CONFIG_FILE
-    )
-    user = read_yaml(user_config_file) if user_config_file.exists() else {}
-
-    overrides = cli_overrides(args)
+    overrides = cli_overrides(args, cli_overrides_table)
 
     # The dataset config to read is itself configurable, so resolve its name first
     # using the same precedence as everything else.
-    name = (
-        overrides.get('dataset', {}).get('name')
-        or user.get('dataset', {}).get('name')
-        or defaults.get('dataset', {}).get('name')
-    )
+    name = overrides.get('dataset', {}).get('name') or base.get('dataset', {}).get('name')
 
     if not name:
         raise ValueError("no dataset selected: set 'dataset.name' or pass --dataset")
 
-    dataset = {'dataset': {'name': name, **read_yaml(dataset_config_file(name))}}
+    # A dataset file is shared by both pipelines; keep only the sections this schema
+    # declares.
+    dataset_fragment = {
+        key: value for key, value in read_yaml(dataset_config_file(name)).items()
+        if key in schema.model_fields
+    }
+    dataset = deep_merge(dataset_fragment, {'dataset': {'name': name}})
 
-    merged = deep_merge(deep_merge(deep_merge(defaults, dataset), user), overrides)
+    merged = deep_merge(deep_merge(base, dataset), overrides)
 
-    return Config.model_validate(merged)
+    return schema.model_validate(merged)
+
+
+def load_training_config(args: Optional[argparse.Namespace] = None) -> TrainConfig:
+    return _load_config(
+        args,
+        default_file=TRAIN_DEFAULT_CONFIG_FILE,
+        schema=TrainConfig,
+        cli_overrides_table=TRAIN_CLI_OVERRIDES,
+    )
+
+
+def load_evaluation_config(args: Optional[argparse.Namespace] = None) -> EvalConfig:
+    return _load_config(
+        args,
+        default_file=EVAL_DEFAULT_CONFIG_FILE,
+        schema=EvalConfig,
+        cli_overrides_table=EVAL_CLI_OVERRIDES,
+    )

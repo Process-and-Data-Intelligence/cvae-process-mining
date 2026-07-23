@@ -1,10 +1,7 @@
 import pm4py
 import os
-import sys
 
-sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-
-from src.constants import GEN_ACTIVITY_KEY, GEN_TIMESTAMP_KEY, GEN_TRACE_KEY
+from src.configs import GEN_ACTIVITY_KEY, GEN_TIMESTAMP_KEY, GEN_TRACE_KEY
 from src.datasets.utils import read_log
 
 def compute_variant_stats(train_log_path, test_log_path, generated_log_path, dataset_info, condition=None):

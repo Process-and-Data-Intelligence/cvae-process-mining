@@ -3,15 +3,16 @@ Everything the pipeline needs to know about a dataset, fully resolved.
 
 Part of it comes from configuration (`configs/datasets/<name>.yaml`), the rest is
 derived from the event log itself, so that dataset-dependent values never have to be
-maintained by hand.
+maintained by hand. Deliberately independent of any model config, so both the training
+and the evaluation pipeline can build it from the `dataset`/`paths` sections they share.
 """
 from pathlib import Path
 from typing import Any, Dict, List
 
 from pydantic import BaseModel, ConfigDict
 
-from src.configs.schema import Config
-from src.constants import RELATIVE_TIMESTAMP_FROM_START_KEY
+from src.configs.constants import RELATIVE_TIMESTAMP_FROM_START_KEY
+from src.configs.schema import DatasetConfig, PathsConfig
 from src.datasets.utils import get_dataset_attributes_info
 
 
@@ -48,14 +49,11 @@ class DatasetInfo(BaseModel):
     num_labels: int
     # Name, type and value range of each trace attribute fed to the model
     trace_attributes: List[Dict[str, Any]]
-    # Size of the condition vector: the number of labels, or 0 for a plain VAE
-    c_dim: int
 
 
-def build_dataset_info(config: Config) -> DatasetInfo:
+def build_dataset_info(dataset: DatasetConfig, paths: PathsConfig) -> DatasetInfo:
     """Read the full log once and derive everything that depends on the dataset."""
-    dataset = config.dataset
-    folder = config.paths.datasets / dataset.name
+    folder = paths.datasets / dataset.name
 
     full = folder / 'full.csv'
     trace_attributes = [RELATIVE_TIMESTAMP_FROM_START_KEY] + dataset.trace_attributes
@@ -96,5 +94,4 @@ def build_dataset_info(config: Config) -> DatasetInfo:
         labels=attributes_info['labels'],
         num_labels=num_labels,
         trace_attributes=attributes_info['trace_attributes'],
-        c_dim=num_labels if config.model.is_conditional else 0,
     )

@@ -1,9 +1,7 @@
 import pm4py
 import os
-import sys
-sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from src.constants import GEN_TIMESTAMP_KEY
+from src.configs import GEN_TIMESTAMP_KEY
 from src.datasets.utils import read_log
 
 def split_random(log_path, *, output_path, split_perc, csv_sep, case_id_key):
@@ -146,7 +144,7 @@ def split_temporal_fixed_split_size(log_path, *, output_path, num_splits, split_
 if __name__ == '__main__':
     import argparse
 
-    from src.configs import load_config
+    from src.configs import load_training_config
 
     parser = argparse.ArgumentParser(
         description='Split a preprocessed log into train, validation and test sets.'
@@ -163,7 +161,7 @@ if __name__ == '__main__':
                         default=[0.6, 0.2, 0.2], help='Fraction of cases in each split.')
     args = parser.parse_args()
 
-    config = load_config(args)
+    config = load_training_config(args)
     dataset = config.dataset
     folder = config.paths.datasets / dataset.name
     input_path = args.input or folder / 'full.csv'

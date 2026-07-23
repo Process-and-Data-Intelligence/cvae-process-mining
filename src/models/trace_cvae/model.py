@@ -3,11 +3,11 @@ from torch import nn
 import torch.nn.functional as F
 from torch.nn.utils.rnn import pack_padded_sequence, pad_packed_sequence
 
-from src.configs.model_spec import ModelSpec
+from src.models.trace_cvae.spec import TraceCVAESpec
 
 class Encoder(nn.Module):
     """PyTorch model for the encoder of a VAE (c_dim = 0) or Conditional VAE (c_dim > 0)"""
-    def __init__(self, spec: ModelSpec, activity_embedding: nn.Embedding, resource_embedding: nn.Embedding):
+    def __init__(self, spec: TraceCVAESpec, activity_embedding: nn.Embedding, resource_embedding: nn.Embedding):
         super().__init__()
         self.spec = spec
         self.dropout = nn.Dropout(p=spec.dropout_p)
@@ -113,7 +113,7 @@ class Encoder(nn.Module):
 
 class Decoder(nn.Module):
     """PyTorch model for the decoder of a VAE (c_dim = 0) or Conditional VAE (c_dim > 0)"""
-    def __init__(self, spec: ModelSpec, activity_embedding, resource_embedding):
+    def __init__(self, spec: TraceCVAESpec, activity_embedding, resource_embedding):
         super().__init__()
 
         self.spec = spec
@@ -294,7 +294,7 @@ class TraceCVAE(nn.Module):
     (attributes, activities) -> (attribute_embeds, event_features) -> (attribute_embeds, control_flow)
     -> trace_repr -> z -> trace_repr (reconstructed) -> (attributes_rec, event_features_rec) -> (attributes_rec, activities_rec)
     """
-    def __init__(self, spec: ModelSpec):
+    def __init__(self, spec: TraceCVAESpec):
         super().__init__()
 
         self.spec = spec

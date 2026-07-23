@@ -20,8 +20,8 @@ Note: if package installation fails with `ERROR: Failed building wheel for cchar
 ## Run
 
 1. Copy `config_example.py` to `config.py` and edit its content to configure training and evaluation
-2. Run `python run_pipeline.py` to train the CVAE. A list of available command line arguments can be found in `arg_parser.py`.
-3. Run `python evaluate.py` to perform evaluation
+2. Run `python run_training.py` to train the CVAE. A list of available command line arguments can be found in `arg_parser.py`.
+3. Run `python -m src.evaluation.evaluate` to perform evaluation
 
 Training results can be found in folder `raytune`. You can also view results in Tensorboard. After installing tensorboardX (`pip install tensorboardX`) run the following command:
 `tensorboard --logdir=<path_to_result_folder>`.
