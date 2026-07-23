@@ -57,7 +57,7 @@ if __name__ == '__main__':
     parser.add_argument('--datasets-dir', dest='datasets_dir', default=None,
                         help='Folder holding one sub-folder per dataset.')
     parser.add_argument('--input', default=None,
-                        help='Log to preprocess. Defaults to <datasets>/<name>/<name>_original.csv.')
+                        help='Log to preprocess. Defaults to <datasets>/<name>/original.csv.')
     parser.add_argument('--plot', action='store_true',
                         help='Show a histogram of the two computed timestamps.')
     args = parser.parse_args()
@@ -65,8 +65,8 @@ if __name__ == '__main__':
     config = load_config(args)
     dataset = config.dataset
     folder = config.paths.datasets / dataset.name
-    input_path = args.input or folder / f'{dataset.name}_original.csv'
-    output_path = folder / f'{dataset.name}_pp.csv'
+    input_path = args.input or folder / 'original.csv'
+    output_path = folder / 'pp.csv'
 
     start_time = time.time()
 

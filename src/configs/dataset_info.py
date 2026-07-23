@@ -57,7 +57,7 @@ def build_dataset_info(config: Config) -> DatasetInfo:
     dataset = config.dataset
     folder = config.paths.datasets / dataset.name
 
-    full = folder / f'{dataset.name}.csv'
+    full = folder / 'full.csv'
     trace_attributes = [RELATIVE_TIMESTAMP_FROM_START_KEY] + dataset.trace_attributes
 
     attributes_info = get_dataset_attributes_info(
@@ -84,9 +84,9 @@ def build_dataset_info(config: Config) -> DatasetInfo:
         timestamp_key=dataset.keys.timestamp,
 
         full=full,
-        train=folder / f'{dataset.name}_TRAIN.csv',
-        val=folder / f'{dataset.name}_VAL.csv',
-        test=folder / f'{dataset.name}_TEST.csv',
+        train=folder / 'train.csv',
+        val=folder / 'val.csv',
+        test=folder / 'test.csv',
 
         max_trace_length=max_trace_length + 1,
         activities=attributes_info['activities'],
