@@ -4,7 +4,7 @@ from pathlib import Path
 import torch
 
 from arg_parser import build_evaluate_parser
-from evaluate_utils import evaluate_generation
+from evaluation.utils.evaluate_utils import evaluate_generation
 from src.configs import Config, ModelSpec, build_dataset_info, load_config
 from src.datasets.utils import load_dict_from_json
 from src.models.TraceCVAE import TraceCVAE

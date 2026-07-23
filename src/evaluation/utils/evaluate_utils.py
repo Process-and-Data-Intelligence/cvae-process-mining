@@ -18,7 +18,7 @@ from evaluation.plot_resource_distribution import plot_resource_distribution
 from evaluation.plot_activity_distribution_by_resource import plot_activity_distribution_by_resource
 from evaluation.plot_trace_attribute_distributions import plot_trace_attribute_distributions
 
-from conformance import discover_declare_model
+from evaluation.conformance import discover_declare_model
 from src.configs import Config, DatasetInfo
 from src.constants import (
     CONTROL_FLOW_MEASURES,
