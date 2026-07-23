@@ -5,27 +5,23 @@ from matplotlib.lines import Line2D
 
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from utils import read_log
+from src.datasets.utils import read_log
 
 def plot_trace_attribute_distributions(
     original_log_path,
     generated_log_path,
+    *,
     trace_attributes,
-    output_path='output',
-    output_filename='trace-attribute-distributions.png',
-    original_log_trace_key='case:concept:name',
-    generated_log_trace_key='case:concept:name',
-    condition=None
+    csv_separator,
+    output_path,
+    output_filename,
+    original_log_trace_key,
+    generated_log_trace_key,
 ):
-    if not os.path.exists(output_path):
-        os.makedirs(output_path)
+    os.makedirs(output_path, exist_ok=True)
 
-    original_log = read_log(original_log_path)
-    generated_log = read_log(generated_log_path)
-
-    if condition:
-        original_log = original_log[original_log['label'] == condition]
-        generated_log = generated_log[generated_log['label'] == condition]
+    original_log = read_log(original_log_path, separator=csv_separator, verbose=False)
+    generated_log = read_log(generated_log_path, separator=csv_separator, verbose=False)
 
     # collapse rows with same 'case:concept:name' column into one
     original_log = original_log.groupby(original_log_trace_key).first().reset_index()
@@ -36,11 +32,11 @@ def plot_trace_attribute_distributions(
     fig, axs = plt.subplots(n_rows, figsize=(default_plot_size[0]*n_rows, default_plot_size[1]), squeeze=False)
     axs = axs.flatten()
 
-    for i, (attr_name, attr_bins) in enumerate(trace_attributes.items()):
-        axs[i].hist(original_log[attr_name], bins=attr_bins, orientation='vertical', color='blue', alpha=0.5, label=f'Original (test_log)', density=False)
-        axs[i].hist(generated_log[attr_name], bins=attr_bins, orientation='vertical', color='red', alpha=0.5, label='Generated', density=False)
+    for i, (attribute_name, attribute_bins) in enumerate(trace_attributes.items()):
+        axs[i].hist(original_log[attribute_name], bins=attribute_bins, orientation='vertical', color='blue', alpha=0.5, label=f'Original (test_log)', density=False)
+        axs[i].hist(generated_log[attribute_name], bins=attribute_bins, orientation='vertical', color='red', alpha=0.5, label='Generated', density=False)
 
-        axs[i].set_xlabel(attr_name)
+        axs[i].set_xlabel(attribute_name)
         axs[i].set_ylabel('Frequency')
 
     # fig.suptitle('Trace attribute distributions', fontsize=16)

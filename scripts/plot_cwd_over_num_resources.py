@@ -9,7 +9,7 @@ SEPSIS_KEY = 'Sepsis'
 BPIC_KEY = 'Bpic2012'
 FINES_KEY = 'Traffic_Fines'
 
-num_res_per_log = {
+num_resources_per_log = {
     SEPSIS_KEY: 25,
     BPIC_KEY: 63,
     FINES_KEY: 148,
@@ -34,11 +34,11 @@ cwd_resources_per_log = {
 # y axis: both cwd_roles and cwd_resources (as two lines with two different colors)
 plt.figure(figsize=(10, 5))
 
-plt.plot(list(num_res_per_log.values()), list(cwd_roles_per_log.values()), label='CWD_ROLE')
-plt.plot(list(num_res_per_log.values()), list(cwd_resources_per_log.values()), label='CWD_RES')
+plt.plot(list(num_resources_per_log.values()), list(cwd_roles_per_log.values()), label='CWD_ROLE')
+plt.plot(list(num_resources_per_log.values()), list(cwd_resources_per_log.values()), label='CWD_RES')
 
 # Define explicit x-ticks and labels
-x_ticks = list(num_res_per_log.values())
+x_ticks = list(num_resources_per_log.values())
 x_labels = ["25\nSepsis", "63\nBpic2012_a\nBpic2012_b", "112\nTraffic_Fines"]
 plt.xticks(x_ticks, x_labels)
 

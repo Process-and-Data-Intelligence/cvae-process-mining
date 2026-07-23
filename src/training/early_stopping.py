@@ -1,12 +1,30 @@
 import os
 import math
+from pathlib import Path
+from typing import Union
 from ray.tune import Stopper
 
+from src.configs.schema import EarlyStoppingConfig
+
 class EarlyStopper(Stopper):
-    def __init__(self, patience=1, min_delta_perc=0.0, output_dir='./output', debug=False):
+    """
+    Stop a trial once its validation loss has stopped improving.
+
+    Only epochs evaluating the full loss function are considered: while the KL term is
+    being annealed the validation loss is not comparable from one epoch to the next.
+    """
+    def __init__(
+        self,
+        config: EarlyStoppingConfig,
+        *,
+        full_kl_weight: float,
+        output_dir: Union[str, Path],
+        debug: bool,
+    ):
         self.should_stop = False
-        self.patience = patience
-        self.min_delta_perc = min_delta_perc
+        self.patience = config.patience
+        self.min_delta_perc = config.min_delta_perc
+        self.full_kl_weight = full_kl_weight
         self.counter = 0
         self.min_validation_loss = float('inf')
 
@@ -21,7 +39,7 @@ class EarlyStopper(Stopper):
                 print(f'[{trial_id}] [{result["training_iteration"]}] EarlyStopper: w_kl={result["w_kl"]:.2f}, val_loss={result["val_loss"]:.2f}; counter={self.counter}, min_delta_perc={self.min_delta_perc}, min_delta={(self.min_validation_loss*self.min_delta_perc):.2f}, should_stop={self.should_stop}', file=f)
 
         # never stop when not evaluating full loss
-        if not math.isclose(result['w_kl'], 1):
+        if not math.isclose(result['w_kl'], self.full_kl_weight):
             self.counter = 0 # also reset counter
             return False
 

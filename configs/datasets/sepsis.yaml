@@ -1,0 +1,2 @@
+max_trace_length: 50
+trace_attributes: [Diagnose, Age]

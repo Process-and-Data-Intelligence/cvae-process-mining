@@ -7,19 +7,22 @@ import pm4py
 
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from utils import read_log
+from src.constants import (
+    GEN_ACTIVITY_KEY as ACTIVITY_KEY,
+    GEN_TIMESTAMP_KEY as TIMESTAMP_KEY,
+    GEN_TRACE_KEY as CASE_ID_KEY,
+    RECOMPUTED_LABEL_KEY,
+)
+from src.datasets.utils import read_log
 
-# constants
-CASE_ID_KEY = 'case:concept:name'
-ACTIVITY_KEY = 'concept:name'
-TIMESTAMP_KEY = 'time:timestamp'
+# The generated logs keep the label under the plain 'label' column, next to the
+# pm4py 'case:label' one.
 LABEL_KEY = 'label'
-RECOMPUTED_LABEL_KEY = 'recomputed_label'
 
 
-def count_labels_in_log(labels, log_path, log=None, label_key='recomputed_label'):
+def count_labels_in_log(labels, log_path, *, csv_separator, log=None, label_key=RECOMPUTED_LABEL_KEY):
     if log is None:
-        log = read_log(log_path)
+        log = read_log(log_path, separator=csv_separator, verbose=False)
 
     cases = list(log[CASE_ID_KEY].unique())
 
@@ -184,8 +187,10 @@ def label_traffic_fines(group):
 def recompute_labels_on_generated_data(
     labels,
     generated_logs_path,
+    *,
     log_name,
-    generated_label_is_present=True,
+    csv_separator,
+    generated_label_is_present,
 ):
     return_dict = { 'label_count': {}, 'num_errors': [] }
     label_count = { label: [] for label in labels }
@@ -193,7 +198,7 @@ def recompute_labels_on_generated_data(
     preds = {}
 
     for generated_log_path in generated_logs_path:
-        generated_log = read_log(generated_log_path)
+        generated_log = read_log(generated_log_path, separator=csv_separator, verbose=False)
 
          # add a new column to log
         generated_log[RECOMPUTED_LABEL_KEY] = ""
@@ -235,7 +240,7 @@ def recompute_labels_on_generated_data(
                 preds[f'{predicted_label}_{ground_truth_label}'][-1] += 1
 
         # append label count
-        log_label_count = count_labels_in_log(labels, generated_log_path, log=generated_log, label_key=RECOMPUTED_LABEL_KEY)
+        log_label_count = count_labels_in_log(labels, generated_log_path, csv_separator=csv_separator, log=generated_log, label_key=RECOMPUTED_LABEL_KEY)
         for k, v in log_label_count.items():
             label_count[k].append(v)
 

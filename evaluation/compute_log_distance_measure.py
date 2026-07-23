@@ -18,40 +18,45 @@ from evaluation.cwd_custom import circadian_workforce_distribution_distance_week
 
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from utils import read_log
+from src.constants import GEN_TIMESTAMP_KEY, Method
+from src.datasets.utils import read_log
+
+#: Methods that emit a role rather than a resource, in a column of their own.
+ROLE_GENERATING_METHODS = (Method.LSTM_1, Method.LSTM_2)
 
 def compute_log_distance_measure(
     original_log_path,
     generated_log_path,
     dataset_info,
-    measure='cfld',
-    method=None,
-    filter_log_by=None,
-    cwd_resource_to_role_mapping_file=None,
+    *,
+    measure,
+    method,
+    filter_log_by,
+    cwd_resource_to_role_mapping_file,
+    gen_log_trace_key,
+    gen_log_activity_key,
+    gen_resource_key,
     cwd_convert_resources_to_roles=True,
-    gen_log_trace_key='case:concept:name',
-    gen_log_activity_key='concept:name',
-    gen_log_timestamp_key='time:timestamp',
-    gen_resource_key='org:resource',
+    gen_log_timestamp_key=GEN_TIMESTAMP_KEY,
 ):
-    original_log = read_log(original_log_path, separator=dataset_info['CSV_SEPARATOR'], verbose=False)
-    generated_log = read_log(generated_log_path, separator=dataset_info['CSV_SEPARATOR'], verbose=False)
+    original_log = read_log(original_log_path, separator=dataset_info.csv_separator, verbose=False)
+    generated_log = read_log(generated_log_path, separator=dataset_info.csv_separator, verbose=False)
 
     # if provided, filter log by provided label
     if filter_log_by:
-        original_log = original_log[original_log['label'] == filter_log_by]
-        generated_log = generated_log[generated_log['label'] == filter_log_by]
+        original_log = original_log[original_log[dataset_info.label_key] == filter_log_by]
+        generated_log = generated_log[generated_log[dataset_info.label_key] == filter_log_by]
 
     # if provided, load the resource-->role mapping csv file
     if cwd_resource_to_role_mapping_file:
         resource_role_mapping = pd.read_csv(cwd_resource_to_role_mapping_file, sep=',')
 
     original_log_ids = EventLogIDs(
-        case=dataset_info['TRACE_KEY'],
-        activity=dataset_info['ACTIVITY_KEY'],
-        start_time='time:timestamp',
-        end_time='time:timestamp',
-        resource=dataset_info['RESOURCE_KEY'],
+        case=dataset_info.trace_key,
+        activity=dataset_info.activity_key,
+        start_time=GEN_TIMESTAMP_KEY,
+        end_time=GEN_TIMESTAMP_KEY,
+        resource=dataset_info.resource_key,
     )
     generated_log_ids = EventLogIDs(
         case=gen_log_trace_key,
@@ -64,7 +69,7 @@ def compute_log_distance_measure(
     generated_log[gen_log_timestamp_key] = generated_log[gen_log_timestamp_key].dt.tz_localize(None)
     
     if measure == 'cfld':
-        original_log_traces = original_log[dataset_info['TRACE_KEY']].unique().tolist()
+        original_log_traces = original_log[dataset_info.trace_key].unique().tolist()
         generated_log_traces = generated_log[gen_log_trace_key].unique().tolist()
         # assert len(original_log_traces) == len(generated_log_traces)
 
@@ -74,7 +79,7 @@ def compute_log_distance_measure(
             num_cases_to_drop = len(original_log_traces) - len(generated_log_traces)
             for _ in range(num_cases_to_drop):
                 original_log_traces.pop()
-            original_log = original_log[original_log[dataset_info['TRACE_KEY']].isin(original_log_traces)]
+            original_log = original_log[original_log[dataset_info.trace_key].isin(original_log_traces)]
         elif len(generated_log_traces) > len(original_log_traces):
             print(f'WARNING: Dropping cases from generated log ({len(generated_log_traces)}) to match the size of the original log ({len(original_log_traces)})')
             num_cases_to_drop = len(generated_log_traces) - len(original_log_traces)
@@ -160,8 +165,8 @@ def compute_log_distance_measure(
     
     if measure == 'cwd':
         # ensure resource column are of the same type
-        original_log[dataset_info['RESOURCE_KEY']] = original_log[dataset_info['RESOURCE_KEY']].astype(str)
-        if method in ['LSTM_1', 'LSTM_2']:
+        original_log[dataset_info.resource_key] = original_log[dataset_info.resource_key].astype(str)
+        if method in ROLE_GENERATING_METHODS:
             generated_log['role'] = generated_log['role'].astype(str)
         else:
             generated_log[gen_resource_key] = generated_log[gen_resource_key].astype(str)
@@ -171,13 +176,13 @@ def compute_log_distance_measure(
             original_log = original_log.merge(
                 resource_role_mapping,
                 how='left',
-                left_on=dataset_info['RESOURCE_KEY'],
+                left_on=dataset_info.resource_key,
                 right_on='user'
             )
-            original_log = original_log.drop(columns=[dataset_info['RESOURCE_KEY'], 'user'])
-            original_log = original_log.rename(columns={'role': dataset_info['RESOURCE_KEY']})
+            original_log = original_log.drop(columns=[dataset_info.resource_key, 'user'])
+            original_log = original_log.rename(columns={'role': dataset_info.resource_key})
 
-            if method in ['LSTM_1', 'LSTM_2']:
+            if method in ROLE_GENERATING_METHODS:
                 # if log generated by LSTM, just rename column
                 generated_log = generated_log.rename(columns={'role': gen_resource_key})
             else:

@@ -12,12 +12,12 @@ import numpy as np
 
 
 def circadian_workforce_distribution_distance1(
-    original_log: pd.DataFrame,
-    original_ids: EventLogIDs,
-    simulated_log: pd.DataFrame,
-    simulated_ids: EventLogIDs,
-    metric: DistanceMetric = DistanceMetric.WASSERSTEIN,
-    normalize: bool = False
+        original_log: pd.DataFrame,
+        original_ids: EventLogIDs,
+        simulated_log: pd.DataFrame,
+        simulated_ids: EventLogIDs,
+        metric: DistanceMetric = DistanceMetric.WASSERSTEIN,
+        normalize: bool = False
 ) -> float:
     """
     EMD (or Wasserstein Distance) between the distribution of the workforce by hour (number of observed active workers
@@ -192,26 +192,40 @@ def _discretize1(
 
 
 if __name__ == '__main__':
-    event_log_ids = EventLogIDs(  # These values are stored in DEFAULT_CSV_IDS
-            case="Case ID",
-            activity="Activity",
-            start_time="time:timestamp",
-            end_time="time:timestamp",
-            resource="resource"
-        )
+    import argparse
 
+    parser = argparse.ArgumentParser(
+        description='Compute the weekly circadian workforce distribution distance '
+                    'between an original and a generated log.'
+    )
+    parser.add_argument('original_log', help='Path to the original (test) log.')
+    parser.add_argument('generated_log', help='Path to the generated log.')
+    parser.add_argument('--separator', default=';', help='csv separator of both logs.')
+    parser.add_argument('--case-key', default='Case ID')
+    parser.add_argument('--activity-key', default='Activity')
+    parser.add_argument('--timestamp-key', default='time:timestamp')
+    parser.add_argument('--resource-key', default='resource')
+    args = parser.parse_args()
 
-    original_log = pd.read_csv("/Users/francescameneghello/Downloads/traffic_fines_TEST.csv", sep=";")
+    event_log_ids = EventLogIDs(
+        case=args.case_key,
+        activity=args.activity_key,
+        start_time=args.timestamp_key,
+        end_time=args.timestamp_key,
+        resource=args.resource_key,
+    )
+
+    original_log = pd.read_csv(args.original_log, sep=args.separator)
     original_log[event_log_ids.start_time] = pd.to_datetime(original_log[event_log_ids.start_time], utc=True)
     original_log[event_log_ids.end_time] = pd.to_datetime(original_log[event_log_ids.end_time], utc=True)
 
-    simulated_log = pd.read_csv("/Users/francescameneghello/Downloads/gen1.csv", sep=";")
+    simulated_log = pd.read_csv(args.generated_log, sep=args.separator)
     simulated_log[event_log_ids.start_time] = pd.to_datetime(simulated_log[event_log_ids.start_time], utc=True)
     simulated_log[event_log_ids.end_time] = simulated_log[event_log_ids.end_time].dt.date
     simulated_log[event_log_ids.end_time] = pd.to_datetime(simulated_log[event_log_ids.end_time], utc=True)
 
-
     distance = circadian_workforce_distribution_distance_weekly(
-        original_log, EventLogIDs,  # First event log and its column id mappings
-        simulated_log, EventLogIDs,  # Second event log and its column id mappings
+        original_log, event_log_ids,  # First event log and its column id mappings
+        simulated_log, event_log_ids,  # Second event log and its column id mappings
     )
+    print(distance)

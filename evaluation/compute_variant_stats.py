@@ -4,45 +4,46 @@ import sys
 
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from utils import read_log
+from src.constants import GEN_ACTIVITY_KEY, GEN_TIMESTAMP_KEY, GEN_TRACE_KEY
+from src.datasets.utils import read_log
 
-def compute_variant_stats(train_log_path, test_log_path, generated_log_path, dataset_info=None, condition=None):    
+def compute_variant_stats(train_log_path, test_log_path, generated_log_path, dataset_info, condition=None):
     # Load logs
-    train_log = read_log(train_log_path, separator=dataset_info['CSV_SEPARATOR'], verbose=False)
-    test_log = read_log(test_log_path, separator=dataset_info['CSV_SEPARATOR'], verbose=False)
-    generated_log = read_log(generated_log_path, separator=dataset_info['CSV_SEPARATOR'], verbose=False)
+    train_log = read_log(train_log_path, separator=dataset_info.csv_separator, verbose=False)
+    test_log = read_log(test_log_path, separator=dataset_info.csv_separator, verbose=False)
+    generated_log = read_log(generated_log_path, separator=dataset_info.csv_separator, verbose=False)
     
     if condition:
-        train_log = train_log[train_log[dataset_info['LABEL_KEY']] == condition]
-        test_log = test_log[test_log[dataset_info['LABEL_KEY']] == condition]
-        generated_log = generated_log[generated_log[dataset_info['LABEL_KEY']] == condition]
+        train_log = train_log[train_log[dataset_info.label_key] == condition]
+        test_log = test_log[test_log[dataset_info.label_key] == condition]
+        generated_log = generated_log[generated_log[dataset_info.label_key] == condition]
     
-    train_log[dataset_info['TRACE_KEY']] = train_log[dataset_info['TRACE_KEY']].astype(str)
-    test_log[dataset_info['TRACE_KEY']] = test_log[dataset_info['TRACE_KEY']].astype(str)
+    train_log[dataset_info.trace_key] = train_log[dataset_info.trace_key].astype(str)
+    test_log[dataset_info.trace_key] = test_log[dataset_info.trace_key].astype(str)
     
-    if dataset_info['TRACE_KEY'] in generated_log.columns:
-        generated_log[dataset_info['TRACE_KEY']] = generated_log[dataset_info['TRACE_KEY']].astype(str)
+    if dataset_info.trace_key in generated_log.columns:
+        generated_log[dataset_info.trace_key] = generated_log[dataset_info.trace_key].astype(str)
 
-    if 'case:concept:name' in generated_log.columns:
-        generated_log['case:concept:name'] = generated_log['case:concept:name'].astype(str)
+    if GEN_TRACE_KEY in generated_log.columns:
+        generated_log[GEN_TRACE_KEY] = generated_log[GEN_TRACE_KEY].astype(str)
 
     train_variants = pm4py.stats.get_variants_as_tuples(
         train_log,
-        timestamp_key='time:timestamp',
-        activity_key=dataset_info['ACTIVITY_KEY'],
-        case_id_key=dataset_info['TRACE_KEY'],
+        timestamp_key=GEN_TIMESTAMP_KEY,
+        activity_key=dataset_info.activity_key,
+        case_id_key=dataset_info.trace_key,
     )
     test_variants = pm4py.stats.get_variants_as_tuples(
         test_log,
-        timestamp_key='time:timestamp',
-        activity_key=dataset_info['ACTIVITY_KEY'],
-        case_id_key=dataset_info['TRACE_KEY'],
+        timestamp_key=GEN_TIMESTAMP_KEY,
+        activity_key=dataset_info.activity_key,
+        case_id_key=dataset_info.trace_key,
     )
-    gen_case_id_key = 'case:concept:name' if 'case:concept:name' in generated_log.columns else dataset_info['TRACE_KEY']
-    gen_activity_id_key = 'concept:name' if 'concept:name' in generated_log.columns else dataset_info['ACTIVITY_KEY']
+    gen_case_id_key = GEN_TRACE_KEY if GEN_TRACE_KEY in generated_log.columns else dataset_info.trace_key
+    gen_activity_id_key = GEN_ACTIVITY_KEY if GEN_ACTIVITY_KEY in generated_log.columns else dataset_info.activity_key
     generated_variants = pm4py.stats.get_variants_as_tuples(
         generated_log,
-        timestamp_key='time:timestamp',
+        timestamp_key=GEN_TIMESTAMP_KEY,
         activity_key=gen_activity_id_key,
         case_id_key=gen_case_id_key,
     )
@@ -69,7 +70,7 @@ def compute_variant_stats(train_log_path, test_log_path, generated_log_path, dat
                 break
 
     return {
-        'len_train_log': len(list(train_log[dataset_info['TRACE_KEY']].unique())),
+        'len_train_log': len(list(train_log[dataset_info.trace_key].unique())),
         'len_generated_log': len(list(generated_log[gen_case_id_key].unique())),
         'num_train_variants': len(train_variants),
         'num_test_variants': len(test_variants),

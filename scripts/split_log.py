@@ -3,9 +3,10 @@ import os
 import sys
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from utils import read_log
+from src.constants import GEN_TIMESTAMP_KEY
+from src.datasets.utils import read_log
 
-def split_random(log_path, log_name, output_path, split_perc=[0.7, 0.1, 0.2], csv_sep=';', case_id_key='case:concept:name'):
+def split_random(log_path, *, log_name, output_path, split_perc, csv_sep, case_id_key):
     assert len(split_perc) == 3
     assert sum(split_perc) == 1.0
 
@@ -22,7 +23,7 @@ def split_random(log_path, log_name, output_path, split_perc=[0.7, 0.1, 0.2], cs
 
     assert len(train_cases) + len(val_cases) + len(test_cases) == len(total_cases)
 
-    if log_path.endswith('.xes'):
+    if str(log_path).endswith('.xes'):
         pm4py.write_xes(train, os.path.join(output_path, f'{log_name}_TRAIN.xes'))
         pm4py.write_xes(val, os.path.join(output_path, f'{log_name}_VAL.xes'))
         pm4py.write_xes(test, os.path.join(output_path, f'{log_name}_TEST.xes'))
@@ -32,7 +33,7 @@ def split_random(log_path, log_name, output_path, split_perc=[0.7, 0.1, 0.2], cs
         test.to_csv(os.path.join(output_path, f'{log_name}_TEST.csv'), sep=csv_sep)
 
 
-def split_temporal(log_path, log_name, output_path, split_perc=[0.7, 0.1, 0.12], csv_sep=';', case_id_key='case:concept:name', timestamp_key='time:timestamp'):
+def split_temporal(log_path, *, log_name, output_path, split_perc, csv_sep, case_id_key, timestamp_key=GEN_TIMESTAMP_KEY):
     assert len(split_perc) == 3 # train, val, test
     assert 0.9999999999 <= sum(split_perc) <= 1.0000000001
 
@@ -62,7 +63,7 @@ def split_temporal(log_path, log_name, output_path, split_perc=[0.7, 0.1, 0.12],
 
     print(f'Train cases: {len(train_cases)}, Val cases: {len(val_cases)}, Test cases: {len(test_cases)}')
 
-    if log_path.endswith('.xes'):
+    if str(log_path).endswith('.xes'):
         pm4py.write_xes(train, os.path.join(output_path, f'{log_name}_TRAIN.xes'))
         pm4py.write_xes(val, os.path.join(output_path, f'{log_name}_VAL.xes'))
         pm4py.write_xes(test, os.path.join(output_path, f'{log_name}_TEST.xes'))
@@ -72,7 +73,7 @@ def split_temporal(log_path, log_name, output_path, split_perc=[0.7, 0.1, 0.12],
         test.to_csv(os.path.join(output_path, f'{log_name}_TEST.csv'), sep=csv_sep, index=False)
 
 
-def split_temporal_arbitrary_num_splits(log_path, log_name, output_path, split_perc, csv_sep=';', case_id_key='case:concept:name', timestamp_key='time:timestamp'):
+def split_temporal_arbitrary_num_splits(log_path, *, log_name, output_path, split_perc, csv_sep, case_id_key, timestamp_key=GEN_TIMESTAMP_KEY):
         assert 0.9999999999 <= sum(split_perc) <= 1.0000000001
 
         log = read_log(log_path, separator=csv_sep)
@@ -99,7 +100,7 @@ def split_temporal_arbitrary_num_splits(log_path, log_name, output_path, split_p
 
         # write splits to files
         for i, split in enumerate(splits):
-                if log_path.endswith('.xes'):
+                if str(log_path).endswith('.xes'):
                         pm4py.write_xes(split, os.path.join(output_path, f'{log_name}_SPLIT_{i+1}.xes'))
                 else:
                         split.to_csv(os.path.join(output_path, f'{log_name}_SPLIT_{i+1}.csv'), sep=csv_sep)
@@ -107,7 +108,7 @@ def split_temporal_arbitrary_num_splits(log_path, log_name, output_path, split_p
         print(f'Split case counts: {[len(split) for split in splits]}')
 
 
-def split_temporal_fixed_split_size(log_path, log_name, output_path, num_splits, split_size, csv_sep=';', case_id_key='case:concept:name', timestamp_key='time:timestamp'):
+def split_temporal_fixed_split_size(log_path, *, log_name, output_path, num_splits, split_size, csv_sep, case_id_key, timestamp_key=GEN_TIMESTAMP_KEY):
     log = read_log(log_path, separator=csv_sep)
 
     # sort cases by timestamp of first activity
@@ -134,7 +135,7 @@ def split_temporal_fixed_split_size(log_path, log_name, output_path, num_splits,
 
     # write splits to files
     for i, split in enumerate(splits):
-        if log_path.endswith('.xes'):
+        if str(log_path).endswith('.xes'):
             pm4py.write_xes(split, os.path.join(output_path, f'{log_name}_SPLIT_{i+1}.xes'))
         else:
             split.to_csv(os.path.join(output_path, f'{log_name}_SPLIT_{i+1}.csv'), sep=csv_sep)
@@ -143,27 +144,36 @@ def split_temporal_fixed_split_size(log_path, log_name, output_path, num_splits,
 
 
 if __name__ == '__main__':
-    split_temporal(
-        os.path.join('datasets', 'sepsis', 'sepsis.csv'),
-        log_name='sepsis',
-        output_path=os.path.join('datasets', 'sepsis'),
-        split_perc=[0.6, 0.2, 0.2],
-        case_id_key='Case ID',
+    import argparse
+
+    from src.configs import load_config
+
+    parser = argparse.ArgumentParser(
+        description='Split a preprocessed log into train, validation and test sets.'
     )
+    parser.add_argument('-d', '--dataset', dest='dataset', required=True,
+                        help='Name of the dataset, i.e. a file in configs/datasets.')
+    parser.add_argument('--datasets-dir', dest='datasets_dir', default=None,
+                        help='Folder holding one sub-folder per dataset.')
+    parser.add_argument('--input', default=None,
+                        help='Log to split. Defaults to <datasets>/<name>/<name>.csv.')
+    parser.add_argument('--strategy', choices=['temporal', 'random'], default='temporal',
+                        help='Split cases by start time, or at random.')
+    parser.add_argument('--split', type=float, nargs=3, metavar=('TRAIN', 'VAL', 'TEST'),
+                        default=[0.6, 0.2, 0.2], help='Fraction of cases in each split.')
+    args = parser.parse_args()
 
-    # split_temporal_arbitrary_num_splits(
-    #     os.path.join('datasets', 'sepsis_cases_1_cts.csv'),
-    #     log_name='sepsis_cases_1_cts',
-    #     output_path=os.path.join('datasets', 'sepsis_cases_1'),
-    #     split_perc=[0.2 for i in range(5)],
-    #     case_id_key='Case ID',
-    # )
+    config = load_config(args)
+    dataset = config.dataset
+    folder = config.paths.datasets / dataset.name
+    input_path = args.input or folder / f'{dataset.name}.csv'
 
-    # split_temporal_fixed_split_size(
-    #     os.path.join('datasets', 'sepsis_cases_1_cts.csv'),
-    #     log_name='sepsis_cases_1_cts',
-    #     output_path=os.path.join('datasets', 'sepsis_cases_1'),
-    #     num_splits=20,
-    #     split_size=156,
-    #     case_id_key='Case ID',
-    # )
+    split = split_temporal if args.strategy == 'temporal' else split_random
+    split(
+        input_path,
+        log_name=dataset.name,
+        output_path=folder,
+        split_perc=args.split,
+        csv_sep=dataset.csv_separator,
+        case_id_key=dataset.keys.trace,
+    )

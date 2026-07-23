@@ -1,0 +1,2 @@
+max_trace_length: 20
+trace_attributes: [vehicleClass, amount]

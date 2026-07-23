@@ -1,36 +1,49 @@
-import os
 import json
 import pm4py
 import torch
 import pandas as pd
 from contextlib import contextmanager, nullcontext, redirect_stderr, redirect_stdout
 from os import devnull
+from pathlib import Path
+from typing import Union
 
-def read_log(dataset_path, separator=';', timestamp_key='time:timestamp', verbose=True):
+from src.constants import GEN_TIMESTAMP_KEY
+
+def read_log(
+    dataset_path: Union[str, Path],
+    *,
+    separator: str,
+    timestamp_key: str = GEN_TIMESTAMP_KEY,
+    verbose: bool = True
+):
     """Read xes or csv logs"""
+    dataset_path = Path(dataset_path)
+
     with suppress_stdout_stderr() if verbose is False else nullcontext():
-        if dataset_path.endswith('.xes'):
-            log = pm4py.read_xes(dataset_path)
-        elif dataset_path.endswith('.csv'):
+        if dataset_path.suffix == '.xes':
+            log = pm4py.read_xes(str(dataset_path))
+        elif dataset_path.suffix == '.csv':
             log = pd.read_csv(dataset_path, sep=separator)
             log[timestamp_key] = pd.to_datetime(log[timestamp_key], format='mixed')
         else:
-            raise ValueError("Unsupported file extension")
-        
+            raise ValueError(f'Unsupported file extension: {dataset_path.suffix}')
+
     return log
 
 
 def get_dataset_attributes_info(
-    dataset_path,
-    activity_key='concept:name',
-    label_key='label',
-    trace_key='case:concept:name',
-    resource_key='org:resource',
-    trace_attributes=[],
+    dataset_path: Union[str, Path],
+    *,
+    separator: str,
+    activity_key: str,
+    label_key: str,
+    trace_key: str,
+    resource_key: str,
+    trace_attributes: list,
 ):
     dataset_attributes_info = {}
 
-    log = read_log(dataset_path, verbose=False)
+    log = read_log(dataset_path, separator=separator, verbose=False)
 
     # Compute list of activities
     dataset_attributes_info['activities'] = log[activity_key].unique().tolist()
@@ -51,13 +64,13 @@ def get_dataset_attributes_info(
 
     # Get info about each trace attribute
     dataset_attributes_info['trace_attributes'] = []
-    for trace_attr in trace_attributes:
-        possible_values = log[trace_attr].unique().tolist()
+    for trace_attribute in trace_attributes:
+        possible_values = log[trace_attribute].unique().tolist()
         possible_values.sort()
         is_numerical = all([isinstance(v, (int, float, complex)) for v in possible_values])
 
         trace_attribute_info = {
-            'name': trace_attr,
+            'name': trace_attribute,
             'type': 'numerical' if is_numerical else 'categorical',
         }
 

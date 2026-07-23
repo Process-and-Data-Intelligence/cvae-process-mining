@@ -23,7 +23,7 @@ SEED = 42
 
 INPUT_ROOT_PATH = os.path.join('embeddings_analysis', 'input')
 OUTPUT_ROOT_PATH = os.path.join('embeddings_analysis', 'output')
-EMBEDDINGS_TENSOR_PATH = os.path.join(INPUT_ROOT_PATH, f'{LOG}_act_embeddings.pt')
+EMBEDDINGS_TENSOR_PATH = os.path.join(INPUT_ROOT_PATH, f'{LOG}_activity_embeddings.pt')
 ACTIVITY2N_PATH = os.path.join(INPUT_ROOT_PATH, f'{LOG}_activity2n.json')
 
 # Load embeddings data
@@ -32,14 +32,14 @@ embs = embs.detach()
 
 with open(ACTIVITY2N_PATH, 'r') as f:
     a2n = json.load(f)
-acts = list(a2n.keys())
+activities = list(a2n.keys())
 
 # Remove PAD activity if requested
 if REMOVE_PAD:
     embs = embs[:-1,:]
-    acts = acts[:-1]
+    activities = activities[:-1]
 
-assert embs.shape[0] == len(acts), "Number of activities and embeddings do not match"
+assert embs.shape[0] == len(activities), "Number of activities and embeddings do not match"
 
 # 1. Compute pairwise distance between activity embedding vectors and plot heatmap
 if 'distance' in WHAT_TO_COMPUTE:
@@ -50,8 +50,8 @@ if 'distance' in WHAT_TO_COMPUTE:
 
     plt.colorbar(label="Distance")
 
-    plt.xticks(ticks=range(len(acts)), labels=acts, rotation=90)
-    plt.yticks(ticks=range(len(acts)), labels=acts)
+    plt.xticks(ticks=range(len(activities)), labels=activities, rotation=90)
+    plt.yticks(ticks=range(len(activities)), labels=activities)
 
     plt.title("Pairwise Distance Heatmap")
     plt.xlabel("Activity")
@@ -76,8 +76,8 @@ if 'pca' in WHAT_TO_COMPUTE:
     print(f'Total explained variance from the two components = {pca.explained_variance_ratio_.sum():.2f}')
 
     plt.scatter(embs_2d[:, 0], embs_2d[:, 1])
-    for i, act in enumerate(acts):
-        plt.annotate(act, (embs_2d[i, 0] + PLOT_ANNOTATION_OFFSET, embs_2d[i, 1] + PLOT_ANNOTATION_OFFSET))
+    for i, activity in enumerate(activities):
+        plt.annotate(activity, (embs_2d[i, 0] + PLOT_ANNOTATION_OFFSET, embs_2d[i, 1] + PLOT_ANNOTATION_OFFSET))
     plt.title("PCA")
     
     if SHOULD_SHOW_PLOT:
@@ -94,8 +94,8 @@ if 'tsne' in WHAT_TO_COMPUTE:
     embs_2d = tsne.fit_transform(embs.numpy())
 
     plt.scatter(embs_2d[:, 0], embs_2d[:, 1])
-    for i, act in enumerate(acts):
-        plt.annotate(act, (embs_2d[i, 0] + PLOT_ANNOTATION_OFFSET, embs_2d[i, 1] + PLOT_ANNOTATION_OFFSET))
+    for i, activity in enumerate(activities):
+        plt.annotate(activity, (embs_2d[i, 0] + PLOT_ANNOTATION_OFFSET, embs_2d[i, 1] + PLOT_ANNOTATION_OFFSET))
     plt.title("t-SNE")
     
     if SHOULD_SHOW_PLOT:
@@ -112,8 +112,8 @@ if 'umap' in WHAT_TO_COMPUTE:
     embs_2d = reducer.fit_transform(embs.numpy())
 
     plt.scatter(embs_2d[:, 0], embs_2d[:, 1])
-    for i, word in enumerate(acts):
-        plt.annotate(acts, (embs_2d[i, 0] + PLOT_ANNOTATION_OFFSET, embs_2d[i, 1] + PLOT_ANNOTATION_OFFSET))
+    for i, word in enumerate(activities):
+        plt.annotate(activities, (embs_2d[i, 0] + PLOT_ANNOTATION_OFFSET, embs_2d[i, 1] + PLOT_ANNOTATION_OFFSET))
     plt.title("UMAP")
     
     if SHOULD_SHOW_PLOT:
@@ -130,8 +130,8 @@ if 'mds' in WHAT_TO_COMPUTE:
     embs_2d = mds.fit_transform(embs.numpy())
 
     plt.scatter(embs_2d[:, 0], embs_2d[:, 1])
-    for i, act in enumerate(acts):
-        plt.annotate(act, (embs_2d[i, 0] + PLOT_ANNOTATION_OFFSET, embs_2d[i, 1] + PLOT_ANNOTATION_OFFSET))
+    for i, activity in enumerate(activities):
+        plt.annotate(activity, (embs_2d[i, 0] + PLOT_ANNOTATION_OFFSET, embs_2d[i, 1] + PLOT_ANNOTATION_OFFSET))
     plt.title("MDS")
     
     if SHOULD_SHOW_PLOT:

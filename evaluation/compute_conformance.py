@@ -11,20 +11,22 @@ def compute_conformance(
     output_path,
     output_name,
     dataset_info,
-    filter_log_by=None,
-    consider_vacuity=False,
+    *,
+    filter_log_by,
+    consider_vacuity,
 ):
-    if not os.path.exists(output_path):
-        os.makedirs(output_path)
+    os.makedirs(output_path, exist_ok=True)
 
     conformance_checking_result = conformance_checking(
         log_path,
         declare_model_path,
+        output_path=output_path,
+        output_name=output_name,
         consider_vacuity=consider_vacuity,
         filter_log_by=filter_log_by,
-        log_csv_separator=dataset_info['CSV_SEPARATOR'],
-        case_key=dataset_info['TRACE_KEY'],
-        activity_key=dataset_info['ACTIVITY_KEY']
+        log_csv_separator=dataset_info.csv_separator,
+        case_key=dataset_info.trace_key,
+        activity_key=dataset_info.activity_key
     )
     conformance_checking_result.to_csv(os.path.join(output_path, f'conformance_checking_result_{output_name}.csv'))
     conformance_per_trace = conformance_checking_result.mean(axis=1)

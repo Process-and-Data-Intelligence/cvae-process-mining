@@ -2,14 +2,14 @@ import os
 import numpy as np
 from matplotlib import pyplot as plt
 
-def plot_boxplots(metrics, output_path='output', output_filename='results.png'):
+def plot_boxplots(metrics, *, output_path, output_filename):
     """
     Plot boxplots for the given metrics.
 
     Parameters:
         metrics (dict): A dictionary containing the metrics to plot. The keys represent the metric names, and the values are dictionaries with method names as keys (e.g. TEST1, GEN) and a list of metric values as values.
-        output_path (str): The path where the output file will be saved. Default is 'output'.
-        output_filename (str): The name of the output file. Default is 'results.png'.
+        output_path: The folder the plot is saved into.
+        output_filename: The name of the output file.
     """
     default_figsize = plt.rcParams.get('figure.figsize')
     fig, axs = plt.subplots(1, len(metrics), figsize=(default_figsize[0]*len(metrics), default_figsize[1]))

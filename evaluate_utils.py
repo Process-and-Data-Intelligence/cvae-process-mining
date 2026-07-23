@@ -1,7 +1,8 @@
-import os
 import glob
-import copy
+import os
 import time
+from typing import Dict, List
+
 from matplotlib import pyplot as plt
 
 from evaluation.generate_log import generate_log
@@ -18,493 +19,470 @@ from evaluation.plot_activity_distribution_by_resource import plot_activity_dist
 from evaluation.plot_trace_attribute_distributions import plot_trace_attribute_distributions
 
 from conformance import discover_declare_model
-from utils import save_dict_to_json
+from src.configs import Config, DatasetInfo
+from src.constants import (
+    CONTROL_FLOW_MEASURES,
+    EXPECTED_LOG_COUNTS,
+    GEN_ACTIVITY_KEY,
+    GEN_RESOURCE_KEY,
+    GEN_TRACE_KEY,
+    GENERATED_METHOD,
+    METHODS_FOR_CWD_RESOURCES,
+    METHODS_FOR_RESOURCE_PLOTS,
+    METHODS_FOR_TSNE,
+    METHODS_WITH_LABELS,
+    METHODS_WITH_RESOURCES,
+    REAL_LOG_METHODS,
+    RESOURCE_MEASURES,
+    TIME_MEASURES,
+    Method,
+)
+from src.datasets.utils import save_dict_to_json
 
 plt.set_loglevel('warning')
 
-LOG_3_KEY = 'LOG_3'
-CVAE_KEY = 'CVAE'
-OLD_CVAE_KEY = 'OLD_CVAE'
-LSTM_1_KEY = 'LSTM_1'
-LSTM_2_KEY = 'LSTM_2'
-TRANSFORMER_1_KEY = 'PT_1'
-TRANSFORMER_2_KEY = 'PT_2'
-PROCESSGAN_1_KEY = 'PG_1'
-PROCESSGAN_2_KEY = 'PG_2'
+#: Name given to the unfiltered log in output files.
+FULL = 'full'
 
-def evaluate_generation(
-    model,
-    log_name,
-    should_generate=True,
-    generation_config={},
-    dataset_info={},
-    input_path=None,
-    output_path=None,
 
-    should_use_cvae=True,
-    should_use_old_cvae=True,
-    should_use_log_3=True,
-    should_use_lstm_1=True,
-    should_use_lstm_2=True,
-    should_use_transformer_1=True,
-    should_use_transformer_2=True,
-    should_use_processgan_1=True,
-    should_use_processgan_2=True,
+def by_key(results: Dict[Method, object]) -> dict:
+    """Turn a dict keyed by method into the short names used in output files."""
+    return {method.key: value for method, value in results.items()}
 
-    should_recompute_labels_on_generated_data=True,
-    labels=[],
 
-    should_skip_all_metrics_computation=False,
-    should_plot_boxplots=True,
-
-    # conformance
-    should_compute_conformance=True,
-    consider_vacuity=False,
-    min_support=0.9,
-    itemsets_support=0.9,
-    max_declare_cardinality=2,
-
-    # log distance measures
-    log_distance_measures_to_compute=[],
-    log_distance_measures_also_compute_filtered_by=[],
-    cwd_resource_to_role_mapping_file=None,
-
-    # t-sne
-    should_plot_tsne=True,
-    tsne_max_og_0=-1,
-    tsne_max_og_1=-1,
-    tsne_max_gen_0=-1,
-    tsne_max_gen_1=-1,
-
-    # trace length distribution
-    should_plot_trace_length_distribution=True,
-
-    # variant statistics
-    should_compute_variant_stats=True,
-
-    # activity duration distribution
-    should_plot_activity_duration_distributions=True,
-    activity_duration_distributions_filter_by_label=None,
-
-    # resources
-    should_plot_resource_distribution=True,
-    resource_distribution_plot_roles_instead_of_resources=False,
-    should_plot_activity_by_resource_distribution=True,
-
-    # trace attribute distributions
-    should_plot_trace_attribute_distributions=True,
-    trace_attributes={},
-
-    # other
-    seed=42,
-):
+def generated_log_keys(method: Method, dataset_info: DatasetInfo):
     """
-    Generate log and evaluate it
+    Column names of the logs of a method.
+
+    Real logs keep the column names of the dataset, everything we or the baselines
+    generate follows the pm4py naming convention.
     """
-    model.eval()
+    if method in REAL_LOG_METHODS:
+        return dataset_info.trace_key, dataset_info.activity_key, dataset_info.resource_key
 
-    DEFAULT_METHODS_DICT = {
-        **({LOG_3_KEY: []} if should_use_log_3 else {}),
-        **({CVAE_KEY: []} if should_use_cvae else {}),
-        **({OLD_CVAE_KEY: []} if should_use_old_cvae else {}),
-        **({LSTM_1_KEY: []} if should_use_lstm_1 else {}),
-        **({LSTM_2_KEY: []} if should_use_lstm_2 else {}),
-        **({TRANSFORMER_1_KEY: []} if should_use_transformer_1 else {}),
-        **({TRANSFORMER_2_KEY: []} if should_use_transformer_2 else {}),
-        **({PROCESSGAN_1_KEY: []} if should_use_processgan_1 else {}),
-        **({PROCESSGAN_2_KEY: []} if should_use_processgan_2 else {}),
-    }
+    return GEN_TRACE_KEY, GEN_ACTIVITY_KEY, GEN_RESOURCE_KEY
 
-    if not os.path.exists(output_path):
-        os.makedirs(output_path)
 
-    log_paths_per_method = copy.deepcopy(DEFAULT_METHODS_DICT)
+def collect_log_paths(model, config: Config, dataset_info: DatasetInfo) -> Dict[Method, List[str]]:
+    """
+    Gather the logs to evaluate, one list per method.
 
-    # VAE
-    if should_use_cvae:
-        if should_generate:
-            gen_start_time = time.time()
+    The logs of our own model are generated now unless `evaluation.generation` is
+    disabled, in which case the ones already on disk are reused. Every other method is
+    read from its sub-folder of `paths.input`.
+    """
+    evaluation = config.evaluation
+    output_path = config.paths.output
+    generated_dir = output_path / 'gen'
 
-            for i in range(generation_config['NUM_GENERATIONS']):
-                print(f'Generating log {i+1}/{generation_config["NUM_GENERATIONS"]}')
-                generated_log_path = generate_log(
-                    model,
-                    generation_config=generation_config['LABELS'],
-                    dataset_info=dataset_info,
-                    output_path=os.path.join(output_path, 'gen'),
-                    output_name=f'gen{i+1}'
-                )
-                log_paths_per_method[CVAE_KEY].append(generated_log_path)
+    log_paths = {method: [] for method in evaluation.methods}
 
-            gen_end_time = time.time()
-
-            gen_time = gen_end_time - gen_start_time
-
-            with open(os.path.join(output_path, 'generation_time.txt'), 'w') as f:
-                f.write(str(gen_time))
+    if GENERATED_METHOD in log_paths:
+        if evaluation.generation is None:
+            log_paths[GENERATED_METHOD] = glob.glob(os.path.join(generated_dir, '*.csv'))
         else:
-            log_paths_per_method[CVAE_KEY] = glob.glob(os.path.join(output_path, 'gen') + '/*.csv')
+            start_time = time.time()
+
+            for i in range(evaluation.generation.num_generations):
+                print(f'Generating log {i + 1}/{evaluation.generation.num_generations}')
+                log_paths[GENERATED_METHOD].append(generate_log(
+                    model,
+                    labels=evaluation.generation.labels,
+                    dataset_info=dataset_info,
+                    output_path=generated_dir,
+                    output_name=f'gen{i + 1}',
+                ))
+
+            with open(output_path / 'generation_time.txt', mode='w') as f:
+                f.write(str(time.time() - start_time))
+
+    for method in log_paths:
+        if method is GENERATED_METHOD:
+            continue
+
+        log_paths[method] = glob.glob(os.path.join(config.paths.input, method.value, '*.csv'))
+
+    check_log_counts(log_paths)
+
+    return log_paths
 
 
-    # OLD_CVAE
-    if should_use_old_cvae:
-        log_paths_per_method[OLD_CVAE_KEY] = glob.glob(os.path.join(input_path, 'old_cvae') + '/*.csv')
-        if should_use_cvae:
-            assert len(log_paths_per_method[OLD_CVAE_KEY]) == len(log_paths_per_method[CVAE_KEY])
+def check_log_counts(log_paths: Dict[Method, List[str]]) -> None:
+    """Fail early when a method provides an unusable number of logs."""
+    for method, paths in log_paths.items():
+        if not paths:
+            raise ValueError(f'no log found for method {method.value!r}')
 
-    # LOG_4
-    if should_use_log_3:
-        log_paths_per_method[LOG_3_KEY] = glob.glob(os.path.join(input_path, 'log_3') + '/*.csv')
-        assert len(log_paths_per_method[LOG_3_KEY]) == 3 or len(log_paths_per_method[LOG_3_KEY]) == 12
-    
-    # LSTM_1
-    if should_use_lstm_1:
-        log_paths_per_method[LSTM_1_KEY] = glob.glob(os.path.join(input_path, 'lstm_1') + '/*.csv')
-        if should_use_cvae:
-            assert len(log_paths_per_method[CVAE_KEY]) == len(log_paths_per_method[LSTM_1_KEY])
+        expected = EXPECTED_LOG_COUNTS.get(method)
 
-    # LSTM_2
-    if should_use_lstm_2:
-        log_paths_per_method[LSTM_2_KEY] = glob.glob(os.path.join(input_path, 'lstm_2') + '/*.csv')
-        if should_use_cvae:
-            assert len(log_paths_per_method[CVAE_KEY]) == len(log_paths_per_method[LSTM_2_KEY])
-
-    # Transformer
-    if should_use_transformer_1:
-        log_paths_per_method[TRANSFORMER_1_KEY] = glob.glob(os.path.join(input_path, 'transformer_1') + '/*.csv')
-        if should_use_cvae:
-            assert len(log_paths_per_method[CVAE_KEY]) == len(log_paths_per_method[TRANSFORMER_1_KEY])
-
-    # Transformer_2
-    if should_use_transformer_2:
-        log_paths_per_method[TRANSFORMER_2_KEY] = glob.glob(os.path.join(input_path, 'transformer_2') + '/*.csv')
-        if should_use_cvae:
-            assert len(log_paths_per_method[CVAE_KEY]) == len(log_paths_per_method[TRANSFORMER_2_KEY])
-
-    # ProcessGAN
-    # It generates a log of the size of the train log. So, given a 60/20/20 split, we expect
-    # to have 3 generated logs to compare to the test log
-    if should_use_processgan_1:
-        log_paths_per_method[PROCESSGAN_1_KEY] = glob.glob(os.path.join(input_path, 'processgan_1') + '/*.csv')
-        assert len(log_paths_per_method[PROCESSGAN_1_KEY]) == 3 or len(log_paths_per_method[PROCESSGAN_1_KEY]) == 4
-
-    if should_use_processgan_2:
-        log_paths_per_method[PROCESSGAN_2_KEY] = glob.glob(os.path.join(input_path, 'processgan_2') + '/*.csv')
-        assert len(log_paths_per_method[PROCESSGAN_2_KEY]) == 3 or len(log_paths_per_method[PROCESSGAN_2_KEY]) == 4
-
-    # Recompute labels on generated data
-    if should_recompute_labels_on_generated_data:
-        if not os.path.exists(os.path.join(output_path, 'recomputed-labels')):
-            os.makedirs(os.path.join(output_path, 'recomputed-labels'))
-
-        for method in DEFAULT_METHODS_DICT.keys():
-            if method in [LOG_3_KEY]: continue
-
-            print(f'Recomputing labels on generated data with {method}...')
-
-            recomputed_labels_results = recompute_labels_on_generated_data(
-                labels,
-                log_paths_per_method[method],
-                log_name=log_name,
-                generated_label_is_present=method in [CVAE_KEY, OLD_CVAE_KEY, LSTM_2_KEY, TRANSFORMER_2_KEY, PROCESSGAN_2_KEY]
+        if expected is not None and len(paths) not in expected:
+            raise ValueError(
+                f'method {method.value!r} provides {len(paths)} logs, '
+                f'expected one of {sorted(expected)}'
             )
-            save_dict_to_json(recomputed_labels_results, filepath=os.path.join(output_path, 'recomputed-labels', f'recomputed-labels-{method}.json'))
 
-    # Compute conformance and log distance measures
-    log_distance_measures = {
-        'full': {}, # conformance and log distance measures computed on full log
-        **({'deviant': {}} if 'deviant' in log_distance_measures_also_compute_filtered_by else {}),
-        **({'regular': {}} if 'regular' in log_distance_measures_also_compute_filtered_by else {}),
+    # Metrics are compared across methods, so they must all provide the same number of
+    # logs, except for the methods whose count is fixed by construction.
+    comparable = {
+        method: len(paths) for method, paths in log_paths.items()
+        if method not in EXPECTED_LOG_COUNTS
     }
 
-    for filter_log_by in [None] + log_distance_measures_also_compute_filtered_by:
-        filter_log_by_idx = 'full' if filter_log_by == None else filter_log_by
-    
-        # Compute conformance with declare
-        if should_compute_conformance and not should_skip_all_metrics_computation:
-            print(f'Computing conformance for log filtered by {filter_log_by}...')
+    if len(set(comparable.values())) > 1:
+        raise ValueError(
+            f'methods provide a different number of logs, so their metrics are not '
+            f'comparable: {({m.value: n for m, n in comparable.items()})}'
+        )
 
-            conformances = copy.deepcopy(DEFAULT_METHODS_DICT)
 
-            declare_model_path = discover_declare_model(
-                dataset_info['FULL'],
-                log_csv_separator=dataset_info['CSV_SEPARATOR'],
-                case_key=dataset_info['TRACE_KEY'],
-                activity_key=dataset_info['ACTIVITY_KEY'],
-                timestamp_key='timestamp',
-                output_path=os.path.join(output_path, 'conformance'),
-                consider_vacuity=consider_vacuity,
-                min_support=min_support,
-                itemsets_support=itemsets_support,
-                max_declare_cardinality=max_declare_cardinality,
+def recompute_labels(config: Config, dataset_info: DatasetInfo, log_paths) -> None:
+    """Relabel the generated traces to measure how faithful the conditioning is."""
+    output_path = config.paths.output / 'recomputed-labels'
+    output_path.mkdir(parents=True, exist_ok=True)
+
+    for method, paths in log_paths.items():
+        if method in REAL_LOG_METHODS:
+            continue
+
+        print(f'Recomputing labels on generated data with {method.key}...')
+
+        results = recompute_labels_on_generated_data(
+            dataset_info.labels,
+            paths,
+            log_name=dataset_info.name,
+            csv_separator=dataset_info.csv_separator,
+            generated_label_is_present=method in METHODS_WITH_LABELS,
+        )
+        save_dict_to_json(results, filepath=output_path / f'recomputed-labels-{method.key}.json')
+
+
+def compute_conformances(config: Config, dataset_info: DatasetInfo, log_paths, filter_log_by):
+    """Discover a Declare model on the full log and check every generated log against it."""
+    conformance = config.evaluation.metrics.conformance
+    output_path = config.paths.output / 'conformance'
+
+    declare_model_path = discover_declare_model(
+        dataset_info.full,
+        log_csv_separator=dataset_info.csv_separator,
+        case_key=dataset_info.trace_key,
+        activity_key=dataset_info.activity_key,
+        output_path=output_path,
+        consider_vacuity=conformance.consider_vacuity,
+        min_support=conformance.min_support,
+        itemsets_support=conformance.itemsets_support,
+        max_declare_cardinality=conformance.max_declare_cardinality,
+        filter_log_by=filter_log_by,
+    )
+
+    filter_name = filter_log_by or FULL
+    results = {}
+
+    for method, paths in log_paths.items():
+        if filter_log_by is not None and method not in METHODS_WITH_LABELS:
+            continue
+
+        results[method] = []
+
+        for i, log_path in enumerate(paths):
+            output_name = f'gen_{method.key}_{filter_name}_{i + 1}'
+
+            try:
+                value = compute_conformance(
+                    log_path,
+                    declare_model_path,
+                    output_path=output_path,
+                    output_name=output_name,
+                    dataset_info=dataset_info,
+                    filter_log_by=filter_log_by,
+                    consider_vacuity=conformance.consider_vacuity,
+                )
+            except Exception as e:
+                print(f'Error computing conformance for {method.key} {i + 1}: {e}\nTrying with .xes log...')
+                value = compute_conformance(
+                    log_path.replace('.csv', '.xes'),
+                    declare_model_path,
+                    output_path=output_path,
+                    output_name=output_name,
+                    dataset_info=dataset_info,
+                    filter_log_by=filter_log_by,
+                    consider_vacuity=conformance.consider_vacuity,
+                )
+
+            results[method].append(value)
+
+    return results
+
+
+def compute_measure(config: Config, dataset_info: DatasetInfo, log_paths, measure,
+                    filter_log_by, convert_resources_to_roles=True):
+    """Compute one log distance measure for every method that supports it."""
+    log_distances = config.evaluation.metrics.log_distances
+    eligible = METHODS_FOR_CWD_RESOURCES if not convert_resources_to_roles else None
+    results = {}
+
+    for method, paths in log_paths.items():
+        if filter_log_by is not None and method not in METHODS_WITH_LABELS:
+            continue
+
+        if measure == 'cwd' and method not in METHODS_WITH_RESOURCES:
+            continue
+
+        if eligible is not None and method not in eligible:
+            continue
+
+        trace_key, activity_key, resource_key = generated_log_keys(method, dataset_info)
+        results[method] = [
+            compute_log_distance_measure(
+                dataset_info.test,
+                log_path,
+                dataset_info,
+                measure=measure,
+                method=method,
                 filter_log_by=filter_log_by,
+                cwd_resource_to_role_mapping_file=log_distances.cwd_resource_to_role_mapping_file,
+                cwd_convert_resources_to_roles=convert_resources_to_roles,
+                gen_log_trace_key=trace_key,
+                gen_log_activity_key=activity_key,
+                gen_resource_key=resource_key,
+            )
+            for log_path in paths
+        ]
+
+    return results
+
+
+def compute_metrics(config: Config, dataset_info: DatasetInfo, log_paths) -> dict:
+    """
+    Compute every enabled metric, once on the full logs and once per label to filter by.
+
+    Returns a mapping from filter name to a mapping from metric name to per-method values.
+    """
+    metrics = config.evaluation.metrics
+    output_path = config.paths.output
+    log_distances = metrics.log_distances
+
+    filters = [None] + (log_distances.also_filtered_by if log_distances else [])
+    all_results = {}
+
+    for filter_log_by in filters:
+        filter_name = filter_log_by or FULL
+        results = {}
+
+        if metrics.conformance is not None:
+            print(f'Computing conformance for log filtered by {filter_log_by}...')
+            results['conformance'] = compute_conformances(
+                config, dataset_info, log_paths, filter_log_by
+            )
+            save_dict_to_json(
+                by_key(results['conformance']),
+                filepath=output_path / f'conformance-{filter_name}.json',
             )
 
-            for method, log_paths in log_paths_per_method.items():
-                # we cannot compute filtered metrics for methods that do not generate labels
-                if filter_log_by is not None and method in [LSTM_1_KEY, TRANSFORMER_1_KEY, PROCESSGAN_1_KEY]: continue
+        for measure in (log_distances.measures if log_distances else []):
+            print(f'Computing {measure} for log filtered by {filter_log_by}...')
+            results[measure] = compute_measure(
+                config, dataset_info, log_paths, measure, filter_log_by
+            )
+            save_dict_to_json(
+                by_key(results[measure]),
+                filepath=output_path / f'{measure}-{filter_name}.json',
+            )
 
-                for i, log_path in enumerate(log_paths):
-                    try:
-                        conformance = compute_conformance(
-                            log_path,
-                            declare_model_path,
-                            output_path=os.path.join(output_path, 'conformance'),
-                            output_name=f'gen_{method}_{filter_log_by_idx}_{i+1}',
-                            dataset_info=dataset_info,
-                            filter_log_by=filter_log_by,
-                            consider_vacuity=consider_vacuity
-                        )
-                    except Exception as e:
-                        print(f'Error computing conformance for {method} {i+1}: {e}\nTrying with .xes log...')
-                        # If an error occurs, try the .xes log instead
-                        log_path = log_path.replace('.csv', '.xes')
-                        conformance = compute_conformance(
-                            log_path,
-                            declare_model_path,
-                            output_path=os.path.join(output_path, 'conformance'),
-                            output_name=f'gen_{method}_{filter_log_by_idx}_{i+1}',
-                            dataset_info=dataset_info,
-                            filter_log_by=filter_log_by,
-                            consider_vacuity=consider_vacuity
-                        )
-
-                    conformances[method].append(conformance)
-
-            log_distance_measures[filter_log_by_idx]['conformance'] = conformances
-            save_dict_to_json(conformances, filepath=os.path.join(output_path, f'conformance-{filter_log_by_idx}.json'))
-
-        # Compute log distance measures
-        for measure_to_compute in log_distance_measures_to_compute:
-            print(f'Computing {measure_to_compute} for log filtered by {filter_log_by}...')
-
-            measure_results = copy.deepcopy(DEFAULT_METHODS_DICT)
-
-            for method, log_paths in log_paths_per_method.items():
-                # we cannot compute filtered metrics for methods that do not generate labels
-                if filter_log_by is not None and method in [LSTM_1_KEY, TRANSFORMER_1_KEY, PROCESSGAN_1_KEY]: continue
-
-                # we cannot compute cwd for methods that do not generate resources/roles
-                if measure_to_compute == 'cwd' and method not in [LOG_3_KEY, CVAE_KEY, LSTM_1_KEY, LSTM_2_KEY]: continue
-
-                for i, log_path in enumerate(log_paths):
-                    measure_results[method].append(
-                        compute_log_distance_measure(
-                            dataset_info['TEST'],
-                            log_path,
-                            dataset_info,
-                            measure=measure_to_compute,
-                            method=method,
-                            filter_log_by=filter_log_by,
-                            cwd_resource_to_role_mapping_file=cwd_resource_to_role_mapping_file,
-                            gen_log_trace_key=dataset_info['TRACE_KEY'] if method in [LOG_3_KEY] else 'case:concept:name',
-                            gen_log_activity_key=dataset_info['ACTIVITY_KEY'] if method in [LOG_3_KEY] else 'concept:name',
-                            gen_resource_key=dataset_info['RESOURCE_KEY'] if method in [LOG_3_KEY] else 'org:resource',
-                        )
-                    )
-
-            log_distance_measures[filter_log_by_idx][measure_to_compute] = measure_results
-            save_dict_to_json(measure_results, filepath=os.path.join(output_path, f'{measure_to_compute}-{filter_log_by_idx}.json'))
-
-        # Compute CWD for LOG_3 and CVAE comparing resources and not roles
-        if 'cwd' in log_distance_measures_to_compute:
+        # CWD normally compares roles. Recomputing it on raw resources tells us how
+        # well the resources themselves are reproduced.
+        if log_distances and 'cwd' in log_distances.measures:
             print(f'Computing cwd_resources for log filtered by {filter_log_by}...')
+            results['cwd_resources'] = compute_measure(
+                config, dataset_info, log_paths, 'cwd', filter_log_by,
+                convert_resources_to_roles=False,
+            )
+            save_dict_to_json(
+                by_key(results['cwd_resources']),
+                filepath=output_path / f'cwd_resources-{filter_name}.json',
+            )
 
-            cwd_resources_results = { LOG_3_KEY: [], CVAE_KEY: [] }
+        save_dict_to_json(
+            {name: by_key(values) for name, values in results.items()},
+            filepath=output_path / f'log_distance_measures-{filter_name}.json',
+        )
 
-            for method, log_paths in log_paths_per_method.items():
-                if method not in [LOG_3_KEY, CVAE_KEY]: continue
+        all_results[filter_name] = results
 
-                for i, log_path in enumerate(log_paths):
-                    cwd_resources_results[method].append(
-                        compute_log_distance_measure(
-                            dataset_info['TEST'],
-                            log_path,
-                            dataset_info,
-                            measure='cwd',
-                            method=method,
-                            filter_log_by=filter_log_by,
-                            cwd_resource_to_role_mapping_file=cwd_resource_to_role_mapping_file,
-                            cwd_convert_resources_to_roles=False, # this enables comparison between resources and not roles!
-                            gen_log_trace_key=dataset_info['TRACE_KEY'] if method in [LOG_3_KEY] else 'case:concept:name',
-                            gen_log_activity_key=dataset_info['ACTIVITY_KEY'] if method in [LOG_3_KEY] else 'concept:name',
-                            gen_resource_key=dataset_info['RESOURCE_KEY'] if method in [LOG_3_KEY] else 'org:resource',
-                        )
-                    )
+    return all_results
 
-            log_distance_measures[filter_log_by_idx]['cwd_resources'] = cwd_resources_results
-            save_dict_to_json(cwd_resources_results, filepath=os.path.join(output_path, f'cwd_resources-{filter_log_by_idx}.json'))
 
-        # Save log_distance_measures
-        log_distance_measures_path = os.path.join(output_path, f'log_distance_measures-{filter_log_by_idx}.json')
-        if not should_skip_all_metrics_computation:
-            save_dict_to_json(log_distance_measures[filter_log_by_idx], filepath=log_distance_measures_path)
+def plot_metric_boxplots(config: Config, metrics: dict) -> None:
+    """Plot the metrics as boxplots, both all together and grouped by what they measure."""
+    output_path = config.paths.output
 
-        # Plot boxplots
-        if should_plot_boxplots:
-            print('Plotting boxplots...')
+    for filter_name, results in metrics.items():
+        print(f'Plotting boxplots for log filtered by {filter_name}...')
 
-            # split dict in two dicts by keys
-            cf_log_distance_measures = {
-                key: value for key, value in log_distance_measures[filter_log_by_idx].items() if key in ['conformance', 'cfld', 'ngram_2', 'ngram_3', 'ngram_4', 'ngram_5']
-            }
-            ts_log_distance_measures = {
-                key: value for key, value in log_distance_measures[filter_log_by_idx].items() if key in ['aed', 'cad', 'ced', 'red', 'ctd']
-            }
-            res_log_distance_measures = {
-                key: value for key, value in log_distance_measures[filter_log_by_idx].items() if key in ['cwd', 'cwd_resources']
-            }
-            plot_boxplots(log_distance_measures[filter_log_by_idx], output_path=output_path, output_filename=f'log_distance_measures-{filter_log_by_idx}.png')
-            if cf_log_distance_measures:
-                plot_boxplots(cf_log_distance_measures, output_path=output_path, output_filename=f'cf_log_distance_measures-{filter_log_by_idx}.png')
-            if ts_log_distance_measures:
-                plot_boxplots(ts_log_distance_measures, output_path=output_path, output_filename=f'ts_log_distance_measures-{filter_log_by_idx}.png')
-            if res_log_distance_measures:
-                plot_boxplots(res_log_distance_measures, output_path=output_path, output_filename=f'res_log_distance_measures-{filter_log_by_idx}.png')
+        results = {name: by_key(values) for name, values in results.items()}
+        groups = {
+            'cf': CONTROL_FLOW_MEASURES,
+            'ts': TIME_MEASURES,
+            'resource': RESOURCE_MEASURES,
+        }
 
-    # Plot t-sne
-    if should_plot_tsne:
+        if results:
+            plot_boxplots(
+                results,
+                output_path=output_path,
+                output_filename=f'log_distance_measures-{filter_name}.png',
+            )
+
+        for prefix, measures in groups.items():
+            group = {name: values for name, values in results.items() if name in measures}
+
+            if group:
+                plot_boxplots(
+                    group,
+                    output_path=output_path,
+                    output_filename=f'{prefix}_log_distance_measures-{filter_name}.png',
+                )
+
+
+def make_plots(config: Config, dataset_info: DatasetInfo, log_paths) -> None:
+    """Produce every enabled plot."""
+    plots = config.evaluation.plots
+    output_path = config.paths.output
+
+    if plots.tsne is not None:
         print('Plotting t-SNE...')
 
-        for method, log_paths in log_paths_per_method.items():
-            if method in [LOG_3_KEY, LSTM_1_KEY, LSTM_2_KEY, TRANSFORMER_1_KEY, TRANSFORMER_2_KEY, PROCESSGAN_1_KEY]: continue
+        for method, paths in log_paths.items():
+            if method not in METHODS_FOR_TSNE:
+                continue
 
-            for i, generated_log_path in enumerate(log_paths):
+            for i, log_path in enumerate(paths):
                 for consider_timestamps in [True, False]:
-                    tsne_filename_ts = 'ts' if consider_timestamps else 'no-ts'
+                    suffix = 'ts' if consider_timestamps else 'no-ts'
 
                     plot_tsne(
-                        dataset_info['TEST'],
-                        generated_log_path,
-                        consider_timestamps=consider_timestamps,
-                        output_path=os.path.join(output_path, 'tsne'),
-                        plot_filename=f'tsne-plot-gen-{method}-{tsne_filename_ts}-{i+1}.png',
-                        plot_title=f'T-SNE Gen {method} {i+1}',
-                        max_og_0=tsne_max_og_0,
-                        max_og_1=tsne_max_og_1,
-                        max_gen_0=tsne_max_gen_0,
-                        max_gen_1=tsne_max_gen_1,
+                        dataset_info.test,
+                        log_path,
                         dataset_info=dataset_info,
-                        seed=seed,
+                        consider_timestamps=consider_timestamps,
+                        perplexity=plots.tsne.perplexity,
+                        max_original=plots.tsne.max_original,
+                        max_generated=plots.tsne.max_generated,
+                        output_path=output_path / 'tsne',
+                        plot_filename=f'tsne-plot-gen-{method.key}-{suffix}-{i + 1}.png',
+                        plot_title=f'T-SNE Gen {method.key} {i + 1}',
+                        seed=config.seed,
                     )
 
-    # Plot distribution of trace lengths
-    if should_plot_trace_length_distribution:
+    if plots.trace_length_distribution:
         print('Plotting trace length distributions...')
 
-        for method, log_paths in log_paths_per_method.items():
-            if method in [LOG_3_KEY]: continue
-            
-            for i, generated_log_path in enumerate(log_paths):
+        for method, paths in log_paths.items():
+            if method in REAL_LOG_METHODS:
+                continue
+
+            trace_key, _, _ = generated_log_keys(method, dataset_info)
+
+            for i, log_path in enumerate(paths):
                 plot_trace_length_distribution(
-                    dataset_info['TEST'],
-                    generated_log_path,
+                    dataset_info.test,
+                    log_path,
                     dataset_info=dataset_info,
-                    generated_log_trace_key='case:concept:name',
-                    output_path=os.path.join(output_path, 'trace-length-distributions'),
-                    output_filename=f'trace-length-distribution-gen-{method}-{i+1}.png',
+                    generated_log_trace_key=trace_key,
+                    output_path=output_path / 'trace-length-distributions',
+                    output_filename=f'trace-length-distribution-gen-{method.key}-{i + 1}.png',
                 )
 
-    # Print variant statistics
-    if should_compute_variant_stats:
-        print('Computing variant stats...')
-
-        variant_stats_output_path = os.path.join(output_path, 'variant-stats')
-        if not os.path.exists(variant_stats_output_path):
-            os.makedirs(variant_stats_output_path)
-        
-        variant_stats_gen = copy.deepcopy(DEFAULT_METHODS_DICT)
-
-        for method, generated_log_paths in log_paths_per_method.items():
-            if method in [LOG_3_KEY]: continue
-
-            for i, generated_log_path in enumerate(generated_log_paths):
-                variant_stats_gen[method].append(
-                    compute_variant_stats(
-                        dataset_info['TRAIN'],
-                        dataset_info['TEST'],
-                        generated_log_path,
-                        dataset_info=dataset_info
-                    )
-                )
-                save_dict_to_json(variant_stats_gen[method][i], filepath=os.path.join(variant_stats_output_path, f'variant-stats-gen-{method}-{i+1}.json'))
-
-        # Compute average variant stats
-        variant_stats_avg = copy.deepcopy(DEFAULT_METHODS_DICT)
-        for method, variant_stats in variant_stats_gen.items():
-            if method in [LOG_3_KEY]: continue
-
-            variant_stats_avg[method] = {
-                'num_generated_variants': sum([stats['num_generated_variants'] for stats in variant_stats]) / len(variant_stats),
-                'num_shared_variants_train': sum([stats['num_shared_variants_train'] for stats in variant_stats]) / len(variant_stats),
-                'num_shared_variants_test': sum([stats['num_shared_variants_test'] for stats in variant_stats]) / len(variant_stats),
-            }
-        
-        save_dict_to_json(variant_stats_avg, filepath=os.path.join(variant_stats_output_path, 'variant-stats-AVERAGE.json'))
-
-
-    # Plot event duration distributions
-    if should_plot_activity_duration_distributions:
+    if plots.activity_durations is not None:
         print('Plotting activity duration distributions...')
 
-        for method, log_paths in log_paths_per_method.items():
-            if method in [LOG_3_KEY]: continue
+        for method, paths in log_paths.items():
+            if method in REAL_LOG_METHODS:
+                continue
 
-            for i, generated_log_path in enumerate(log_paths):
+            trace_key, activity_key, _ = generated_log_keys(method, dataset_info)
+
+            for i, log_path in enumerate(paths):
                 plot_activity_duration_distributions(
-                    [dataset_info['TEST'], generated_log_path],
+                    [dataset_info.test, log_path],
                     dataset_info,
-                    output_path=os.path.join(output_path, 'activity-duration-distributions'),
-                    output_filename=f'activity-duration-distributions-gen-{method}-{i+1}.png',
-                    activity_duration_distributions_filter_by_label=activity_duration_distributions_filter_by_label,
-                    case_col_name=[dataset_info['TRACE_KEY'], 'case:concept:name'],
-                    timestamp_col_name=['time:timestamp', 'time:timestamp'],
-                    activity_col_name=[dataset_info['ACTIVITY_KEY'], 'concept:name'],
+                    output_path=output_path / 'activity-duration-distributions',
+                    output_filename=f'activity-duration-distributions-gen-{method.key}-{i + 1}.png',
+                    filter_by_label=plots.activity_durations.filter_by_label,
+                    case_col_name=[dataset_info.trace_key, trace_key],
+                    activity_col_name=[dataset_info.activity_key, activity_key],
                 )
 
-    # Plot resource distribution
-    if should_plot_resource_distribution:
+    if plots.resource_distribution is not None:
         print('Plotting resource distributions...')
 
-        for method, log_paths in log_paths_per_method.items():
-            if method in [LOG_3_KEY, OLD_CVAE_KEY, LSTM_1_KEY, LSTM_2_KEY, TRANSFORMER_1_KEY, TRANSFORMER_2_KEY, PROCESSGAN_1_KEY, PROCESSGAN_2_KEY]: continue
-        
-            for i, generated_log_path in enumerate(log_paths):
+        mapping_file = (
+            config.evaluation.metrics.log_distances.cwd_resource_to_role_mapping_file
+            if plots.resource_distribution.as_roles else None
+        )
+
+        for method, paths in log_paths.items():
+            if method not in METHODS_FOR_RESOURCE_PLOTS:
+                continue
+
+            for i, log_path in enumerate(paths):
                 plot_resource_distribution(
-                    dataset_info['TRAIN'],
-                    generated_log_path,
+                    dataset_info.train,
+                    log_path,
                     dataset_info=dataset_info,
-                    cwd_resource_to_role_mapping_file=cwd_resource_to_role_mapping_file if resource_distribution_plot_roles_instead_of_resources else None,
-                    output_path=os.path.join(output_path, 'resource-distributions'),
-                    output_filename=f'resource-distribution-gen-{method}-{i+1}.png',
+                    cwd_resource_to_role_mapping_file=mapping_file,
+                    output_path=output_path / 'resource-distributions',
+                    output_filename=f'resource-distribution-gen-{method.key}-{i + 1}.png',
                 )
 
-    if should_plot_activity_by_resource_distribution:
+    if plots.activity_by_resource_distribution:
         print('Plotting activity by resource distributions...')
 
-        for method, log_paths in log_paths_per_method.items():
-            if method in [LOG_3_KEY, OLD_CVAE_KEY, LSTM_1_KEY, LSTM_2_KEY, TRANSFORMER_1_KEY, TRANSFORMER_2_KEY, PROCESSGAN_1_KEY, PROCESSGAN_2_KEY]: continue
+        for method, paths in log_paths.items():
+            if method not in METHODS_FOR_RESOURCE_PLOTS:
+                continue
 
-            for i, generated_log_path in enumerate(log_paths):
+            for i, log_path in enumerate(paths):
                 plot_activity_distribution_by_resource(
-                    dataset_info['TEST'],
-                    generated_log_path,
+                    dataset_info.test,
+                    log_path,
                     dataset_info=dataset_info,
-                    output_path=os.path.join(output_path, 'activity-by-resource-distributions'),
-                    output_filename=f'activity-by-resource-distribution-gen-{method}-{i+1}.png',
+                    output_path=output_path / 'activity-by-resource-distributions',
+                    output_filename=f'activity-by-resource-distribution-gen-{method.key}-{i + 1}.png',
                 )
 
-    # Plot trace attribute distributions
-    if should_plot_trace_attribute_distributions:
+    if plots.trace_attribute_bins:
         print('Plotting trace attribute distributions...')
-            
-        for i, generated_log_path in enumerate(log_paths_per_method[CVAE_KEY]):
+
+        bins = {name: attribute_bins.edges for name, attribute_bins in plots.trace_attribute_bins.items()}
+
+        for i, log_path in enumerate(log_paths.get(GENERATED_METHOD, [])):
             plot_trace_attribute_distributions(
-                dataset_info['TEST'],
-                generated_log_path,
-                output_path=os.path.join(output_path, 'trace-attribute-distributions'),
-                output_filename=f'trace-attribute-distributions-gen-VAE-{i+1}.png',
-                trace_attributes=trace_attributes,
-                original_log_trace_key=dataset_info['TRACE_KEY'],
-                generated_log_trace_key='case:concept:name',
+                dataset_info.test,
+                log_path,
+                trace_attributes=bins,
+                csv_separator=dataset_info.csv_separator,
+                output_path=output_path / 'trace-attribute-distributions',
+                output_filename=f'trace-attribute-distributions-gen-{GENERATED_METHOD.key}-{i + 1}.png',
+                original_log_trace_key=dataset_info.trace_key,
+                generated_log_trace_key=GEN_TRACE_KEY,
             )
+
+
+def evaluate_generation(model, config: Config, dataset_info: DatasetInfo) -> None:
+    """Generate logs with the given model and evaluate them against the test log."""
+    model.eval()
+
+    config.paths.output.mkdir(parents=True, exist_ok=True)
+
+    log_paths = collect_log_paths(model, config, dataset_info)
+
+    if config.evaluation.recompute_labels:
+        recompute_labels(config, dataset_info, log_paths)
+
+    if config.evaluation.metrics is not None:
+        metrics = compute_metrics(config, dataset_info, log_paths)
+
+        if config.evaluation.plots.boxplots:
+            plot_metric_boxplots(config, metrics)
+
+    make_plots(config, dataset_info, log_paths)

@@ -6,31 +6,32 @@ from math import ceil
 
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from utils import read_log
+from src.constants import GEN_TIMESTAMP_KEY
+from src.datasets.utils import read_log
 
 def plot_activity_duration_distributions(
     log_paths,
     dataset_info,
-    output_path='output',
-    output_filename='activity-duration-distributions.png',
-    activity_duration_distributions_filter_by_label=None,
-    case_col_name=['case:concept:name', 'case:concept:name'],
-    timestamp_col_name=['time:timestamp', 'time:timestamp'],
-    activity_col_name=['concept:name', 'concept:name']
+    *,
+    output_path,
+    output_filename,
+    filter_by_label,
+    case_col_name,
+    activity_col_name,
+    timestamp_col_name=[GEN_TIMESTAMP_KEY, GEN_TIMESTAMP_KEY],
 ):
     """
     logs is supposed to be a list of 2 logs: the first one is the original log, the second one is the generated log
     """
     assert len(log_paths) == 2
 
-    if not os.path.exists(output_path):
-        os.makedirs(output_path)
+    os.makedirs(output_path, exist_ok=True)
 
-    logs = [read_log(log_path, separator=dataset_info['CSV_SEPARATOR'], verbose=False) for log_path in log_paths]
+    logs = [read_log(log_path, separator=dataset_info.csv_separator, verbose=False) for log_path in log_paths]
 
-    if activity_duration_distributions_filter_by_label:
+    if filter_by_label:
         for i, log in enumerate(logs):
-            logs[i] = log[log['label'] == activity_duration_distributions_filter_by_label]
+            logs[i] = log[log[dataset_info.label_key] == filter_by_label]
 
     activities = set()
 
@@ -56,7 +57,7 @@ def plot_activity_duration_distributions(
     axs = axs.flatten()
 
     # for each activity, get all the durations and plot an histogram
-    for act_i, activity in enumerate(activities):
+    for activity_i, activity in enumerate(activities):
         # compute plot_range for both logs (to have the same scale)
         # i.e. take the min and max of the durations of the two logs
         plot_range = [0, 0]
@@ -71,8 +72,8 @@ def plot_activity_duration_distributions(
             plot_color = 'blue' if log_i == 0 else 'red'
             plot_label = 'Original' if log_i == 0 else 'Generated'
 
-            axs[act_i].hist(durations, range=plot_range, bins=20, density=False, color=plot_color, alpha=0.6, label=plot_label)
-            axs[act_i].set_title(activity)
+            axs[activity_i].hist(durations, range=plot_range, bins=20, density=False, color=plot_color, alpha=0.6, label=plot_label)
+            axs[activity_i].set_title(activity)
 
     fig.suptitle('Event Duration Distributions', fontsize=16)
     fig.subplots_adjust(hspace=0.5)

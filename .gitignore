@@ -4,8 +4,5 @@ __pycache__
 raytune/
 input/
 output/*
-!output/.gitkeep
 tmp/*
-!tmp/.gitkeep
-
-config.py
+configs/config.yaml

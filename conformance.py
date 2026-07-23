@@ -1,33 +1,45 @@
 import os
+from pathlib import Path
+
 import pm4py
 from Declare4Py.D4PyEventLog import D4PyEventLog
 from Declare4Py.ProcessModels.DeclareModel import DeclareModel
 from Declare4Py.ProcessMiningTasks.Discovery.DeclareMiner import DeclareMiner
 from Declare4Py.ProcessMiningTasks.ConformanceChecking.MPDeclareAnalyzer import MPDeclareAnalyzer
 
-from utils import read_log
+from src.constants import GEN_ACTIVITY_KEY, GEN_TIMESTAMP_KEY, GEN_TRACE_KEY
+from src.datasets.utils import read_log
 
-def convert_csv_log_to_xes(log_path, csv_separator=',', output_path='output', case_key='Case ID', activity_key='Activity', timestamp_key='time:timestamp'):
-    log = read_log(log_path, separator=csv_separator)
-    converted_log_path = os.path.join(output_path, 'log.xes')
+#: Declare4Py only understands logs that follow the pm4py naming convention, so every
+#: log is converted to it before being analysed.
+LABEL_KEY = 'label'
+
+
+def convert_csv_log_to_xes(log_path, *, csv_separator, output_path, case_key, activity_key,
+                           timestamp_key=GEN_TIMESTAMP_KEY, output_name='log.xes'):
+    log = read_log(log_path, separator=csv_separator, verbose=False)
+    converted_log_path = os.path.join(output_path, output_name)
 
     # Rename columns to standard names (necessary for Declare4Py)
-    log.rename(columns={case_key: 'case:concept:name', activity_key: 'concept:name', timestamp_key: 'time:timestamp'}, inplace=True)
+    log.rename(columns={case_key: GEN_TRACE_KEY, activity_key: GEN_ACTIVITY_KEY, timestamp_key: GEN_TIMESTAMP_KEY}, inplace=True)
 
-    # Ensure that 'case:concept:name' column is of type string (required by pm4py.write_xes)
-    log['case:concept:name'] = log['case:concept:name'].astype(str)
+    # Ensure that the case id column is of type string (required by pm4py.write_xes)
+    log[GEN_TRACE_KEY] = log[GEN_TRACE_KEY].astype(str)
 
-    pm4py.write_xes(log, converted_log_path, case_id_key='case:concept:name')
+    pm4py.write_xes(log, converted_log_path, case_id_key=GEN_TRACE_KEY)
 
     return converted_log_path
 
 
-def discover_declare_model(log_path, log_csv_separator=',', case_key='case:concept:name', activity_key='concept:name', timestamp_key='time:timestamp', output_path='output',
-                            consider_vacuity=False, min_support=0.8, itemsets_support=0.9, max_declare_cardinality=2, filter_log_by=None):
-    if not os.path.exists(output_path):
-        os.makedirs(output_path)
-    
-    if log_path.endswith('.csv'):
+def discover_declare_model(log_path, *, log_csv_separator, case_key, activity_key, output_path,
+                           consider_vacuity, min_support, itemsets_support, max_declare_cardinality,
+                           filter_log_by, timestamp_key=GEN_TIMESTAMP_KEY):
+    os.makedirs(output_path, exist_ok=True)
+
+    log_path = Path(log_path)
+    converted_log_path = None
+
+    if log_path.suffix == '.csv':
         converted_log_path = convert_csv_log_to_xes(
             log_path,
             csv_separator=log_csv_separator,
@@ -38,22 +50,24 @@ def discover_declare_model(log_path, log_csv_separator=',', case_key='case:conce
         )
 
     if filter_log_by:
-        converted_log_path = converted_log_path if converted_log_path is not None else log_path
-        log_csv = read_log(converted_log_path)
-        # log_csv = log.to_dataframe()
-        log_csv = log_csv[log_csv['label'] == filter_log_by]
-        converted_log_path_csv = converted_log_path.replace('.xes', '') + "_tmp.csv"
-        log_csv.to_csv(converted_log_path_csv, sep=log_csv_separator, index=False)
+        source_path = converted_log_path if converted_log_path is not None else log_path
+        log_csv = read_log(source_path, separator=log_csv_separator, verbose=False)
+        log_csv = log_csv[log_csv[LABEL_KEY] == filter_log_by]
+        filtered_csv_path = os.path.join(output_path, f'log_{filter_log_by}_tmp.csv')
+        log_csv.to_csv(filtered_csv_path, sep=log_csv_separator, index=False)
         converted_log_path = convert_csv_log_to_xes(
-            converted_log_path_csv,
+            filtered_csv_path,
             csv_separator=log_csv_separator,
+            output_path=output_path,
             case_key=case_key,
             activity_key=activity_key,
             timestamp_key=timestamp_key,
+            output_name=f'log_{filter_log_by}.xes',
         )
+        os.remove(filtered_csv_path)
 
-    event_log = D4PyEventLog(case_name='case:concept:name')
-    event_log.parse_xes_log(log_path=converted_log_path if converted_log_path is not None else log_path)
+    event_log = D4PyEventLog(case_name=GEN_TRACE_KEY)
+    event_log.parse_xes_log(log_path=str(converted_log_path if converted_log_path is not None else log_path))
 
     discovery = DeclareMiner(
         log=event_log,
@@ -84,34 +98,48 @@ def discover_declare_model(log_path, log_csv_separator=',', case_key='case:conce
     return output_file
 
 
-def conformance_checking(log_path, declare_model_path, consider_vacuity=False, filter_log_by=None, log_csv_separator=',', case_key='case:concept:name', activity_key='concept:name', timestamp_key='time:timestamp'):
+def conformance_checking(log_path, declare_model_path, *, output_path, output_name, consider_vacuity,
+                         filter_log_by, log_csv_separator, case_key, activity_key,
+                         timestamp_key=GEN_TIMESTAMP_KEY):
+    os.makedirs(output_path, exist_ok=True)
+
+    log_path = Path(log_path)
     converted_log_path = None
 
-    if log_path.endswith('.csv'):
-        converted_log_path = convert_csv_log_to_xes(log_path, csv_separator=log_csv_separator, case_key=case_key, activity_key=activity_key, timestamp_key=timestamp_key)
-
-    if filter_log_by and log_path.endswith('.csv'):
-        converted_log_path = converted_log_path if converted_log_path is not None else log_path
-        log_csv = read_log(converted_log_path)
-        # log_csv = log.to_dataframe()
-        log_csv = log_csv[log_csv['label'] == filter_log_by]
-        converted_log_path_csv = converted_log_path.replace('.xes', '') + "_tmp.csv"
-        log_csv.to_csv(converted_log_path_csv, sep=log_csv_separator, index=False)
+    if log_path.suffix == '.csv':
         converted_log_path = convert_csv_log_to_xes(
-            converted_log_path_csv,
+            log_path,
             csv_separator=log_csv_separator,
+            output_path=output_path,
             case_key=case_key,
             activity_key=activity_key,
             timestamp_key=timestamp_key,
+            output_name=f'{output_name}.xes',
         )
-    elif filter_log_by and log_path.endswith('.xes'):
-        xes_log = pm4py.read_xes(log_path, return_legacy_log_object=True)
-        filtered_xes_log = pm4py.filter_event_attribute_values(xes_log, attribute_key='label', values=[filter_log_by], retain=True, level='case')
-        converted_log_path = 'tmp/tmp.xes'
+
+        if filter_log_by:
+            log_csv = read_log(converted_log_path, separator=log_csv_separator, verbose=False)
+            log_csv = log_csv[log_csv[LABEL_KEY] == filter_log_by]
+            filtered_csv_path = os.path.join(output_path, f'{output_name}_tmp.csv')
+            log_csv.to_csv(filtered_csv_path, sep=log_csv_separator, index=False)
+            converted_log_path = convert_csv_log_to_xes(
+                filtered_csv_path,
+                csv_separator=log_csv_separator,
+                output_path=output_path,
+                case_key=case_key,
+                activity_key=activity_key,
+                timestamp_key=timestamp_key,
+                output_name=f'{output_name}.xes',
+            )
+            os.remove(filtered_csv_path)
+    elif filter_log_by:
+        xes_log = pm4py.read_xes(str(log_path), return_legacy_log_object=True)
+        filtered_xes_log = pm4py.filter_event_attribute_values(xes_log, attribute_key=LABEL_KEY, values=[filter_log_by], retain=True, level='case')
+        converted_log_path = os.path.join(output_path, f'{output_name}.xes')
         pm4py.write_xes(filtered_xes_log, file_path=converted_log_path)
 
-    event_log = D4PyEventLog(case_name='case:concept:name')
-    event_log.parse_xes_log(log_path if converted_log_path == None else converted_log_path)
+    event_log = D4PyEventLog(case_name=GEN_TRACE_KEY)
+    event_log.parse_xes_log(str(log_path if converted_log_path is None else converted_log_path))
 
     declare_model = DeclareModel().parse_from_file(declare_model_path)
 
