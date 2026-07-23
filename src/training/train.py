@@ -1,4 +1,3 @@
-import os
 import torch
 import math
 from dataclasses import dataclass
@@ -12,7 +11,7 @@ from src.configs.schema import TrainingConfig
 from src.datasets.dataset import GenericDataset
 from src.datasets.encoding import Encoding
 from src.datasets.utils import move_to_device
-from src.models import get_model_entry
+from src.models import best_model_path_for_epoch, get_model_entry, save_checkpoint
 from src.models.trace_cvae.config import TraceCVAEConfig
 from src.training.annealing import cyclical_linear_weights
 from src.training.loss import reconstruction_loss_fn, kl_divergence_loss_fn
@@ -160,12 +159,8 @@ def train(
         stop=training.kl_annealing_full_weight,
     )
 
-    # Setup directory for best models, scoped to this trial so concurrent trials
-    # in a hyperparameter search never collide on the same file
     is_new_best = False
-    best_models_path = os.path.join(get_context().get_trial_dir(), 'best-models')
-    os.makedirs(best_models_path, exist_ok=True)
-    
+
     # Training loop
     for epoch in range(training.max_num_epochs):
         train_metrics = _run_epoch(
@@ -196,16 +191,14 @@ def train(
             is_new_best = True
 
         if is_new_best:
-            checkpoint_data = {
-                # the architecture and its spec are saved with the weights, so that
-                # evaluate.py can rebuild the very same model without being told any
-                # hyperparameter
-                'architecture': model_config.architecture,
-                'model_spec': spec.model_dump(),
-                'model_state_dict': model.state_dict(),
-            }
-            best_model_path = os.path.join(best_models_path, f'best-model-epoch-{epoch+1}.pt')
-            torch.save(checkpoint_data, best_model_path)
+            # scoped to this trial, so concurrent trials in a hyperparameter search
+            # never collide on the same file
+            best_model_path = save_checkpoint(
+                model,
+                architecture=model_config.architecture,
+                model_spec=spec.model_dump(),
+                path=best_model_path_for_epoch(get_context().get_trial_dir(), epoch + 1),
+            )
             print(f'New best model saved at {best_model_path}')
             is_new_best = False
         

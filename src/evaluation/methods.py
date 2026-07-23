@@ -1,26 +1,5 @@
 from enum import Enum
 
-# Column names used by the logs we generate and by every log produced by the
-# baseline methods, which all follow the pm4py naming convention.
-GEN_TRACE_KEY = 'case:concept:name'
-GEN_ACTIVITY_KEY = 'concept:name'
-GEN_RESOURCE_KEY = 'org:resource'
-GEN_TIMESTAMP_KEY = 'time:timestamp'
-GEN_LABEL_KEY = 'case:label'
-
-# Special tokens appended to the activity and resource vocabularies. They are part of
-# the encoding, not of the data, and are identical for every dataset and every split.
-EOT_ACTIVITY = 'EOT'
-PADDING_ACTIVITY = 'PAD'
-EOT_RESOURCE = 'EOT-RES'
-PADDING_RESOURCE = 'PAD-RES'
-
-# Trace attribute added by scripts/preprocess_log.py and always fed to the model.
-RELATIVE_TIMESTAMP_FROM_START_KEY = 'relative_timestamp_from_start'
-
-# Column holding the label recomputed on generated data.
-RECOMPUTED_LABEL_KEY = 'recomputed_label'
-
 
 class Method(str, Enum):
     """
@@ -93,14 +72,3 @@ EXPECTED_LOG_COUNTS = {
     Method.PROCESSGAN_1: frozenset({3, 4}),
     Method.PROCESSGAN_2: frozenset({3, 4}),
 }
-
-# Log distance measures supported by evaluation/compute_log_distance_measure.py.
-LOG_DISTANCE_MEASURES = (
-    'cfld', 'ngram_2', 'ngram_3', 'ngram_4', 'ngram_5',
-    'aed', 'cad', 'ced', 'red', 'ctd', 'cwd',
-)
-
-# Grouping used when splitting the boxplots into control-flow / time / resource views.
-CONTROL_FLOW_MEASURES = frozenset({'conformance', 'cfld', 'ngram_2', 'ngram_3', 'ngram_4', 'ngram_5'})
-TIME_MEASURES = frozenset({'aed', 'cad', 'ced', 'red', 'ctd'})
-RESOURCE_MEASURES = frozenset({'cwd', 'cwd_resources'})

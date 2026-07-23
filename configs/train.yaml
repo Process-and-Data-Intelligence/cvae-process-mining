@@ -17,18 +17,11 @@ paths:                      # relative paths are resolved against the repository
   datasets: datasets
   output: output
   raytune: raytune
-  input: input               # unused by training, kept so both pipelines share one schema
 
 dataset:
   name: sepsis               # selects configs/datasets/<name>.yaml
-  csv_separator: ";"
-  # Column names shared by every preprocessed log; a dataset config may override them.
-  keys:
-    activity: Activity
-    resource: Resource
-    trace: Case ID
-    label: label
-    timestamp: relative_timestamp_from_previous_activity
+  # csv_separator and keys default to the column names shared by every preprocessed
+  # log (see src.configs.schema.DatasetKeys); a dataset config may override them.
 
 runtime:
   device: auto               # auto | cpu | gpu

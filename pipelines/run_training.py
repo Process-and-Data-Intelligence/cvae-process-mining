@@ -1,5 +1,4 @@
 import math
-import os
 from functools import partial
 import torch
 import yaml
@@ -9,7 +8,7 @@ from ray.air.config import RunConfig
 from ray.tune.schedulers import ASHAScheduler
 
 from src.configs import build_dataset_info, build_train_parser, load_training_config
-from src.datasets.utils import save_dict_to_json
+from src.models import best_model_path_for_epoch, record_best_model
 from src.training.early_stopping import EarlyStopper
 from src.training.train import train
 
@@ -68,7 +67,7 @@ def get_best_model(
     best_epoch = candidates.loc[candidates[metric].idxmin()]
     epoch_number = int(best_epoch['training_iteration'])
 
-    model_path = os.path.join(best_trial.path, 'best-models', f'best-model-epoch-{epoch_number}.pt')
+    model_path = best_model_path_for_epoch(best_trial.path, epoch_number)
     metrics = {'val_loss': float(best_epoch[metric]), 'config': best_trial.metrics['config']}
     return model_path, metrics
 
@@ -166,17 +165,13 @@ def main():
         results, config.training.kl_annealing_full_weight,
     )
 
-    # evaluate.py picks this up, so the model never has to be copied by hand
-    save_dict_to_json(
-        {
-            'dataset': dataset_info.name,
-            'best_model_path': best_model_path,
-            'val_loss': best_model_metrics['val_loss'],
-            # The hyperparameters this model was trained with, so evaluate.py can
-            # rebuild the very same architecture even after a grid search.
-            'params': best_model_metrics['config'],
-        },
-        filepath=output_dir / 'best_model.json',
+    # evaluate.py and generate.py pick this up, so the model never has to be copied by hand
+    record_best_model(
+        output_dir,
+        model_path=best_model_path,
+        dataset=dataset_info.name,
+        val_loss=best_model_metrics['val_loss'],
+        params=best_model_metrics['config'],
     )
 
     write_report([

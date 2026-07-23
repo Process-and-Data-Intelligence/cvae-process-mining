@@ -1,50 +1,13 @@
-import os
 import time
 
-from src.datasets.utils import read_log
-
-def add_trace_attribute_relative_timestamp_to_first_activity(
-    log, *, trace_key, timestamp_key, custom_timestamp_key):
-    
-    traces = list(log.groupby(trace_key).groups.values())
-    log[custom_timestamp_key] = 0.0
-    
-    # get ts of first activity in the log
-    lowest_timestamp = log[timestamp_key].min()
-
-    for t in traces:
-        # get ts of first activity in trace
-        lowest_timestamp_trace = log.iloc[t][timestamp_key].min()
-        # compute diff between first activity in trace and first activity in log
-        custom_timestamp = (lowest_timestamp_trace - lowest_timestamp).total_seconds() / 60.0
-
-        log.loc[t, custom_timestamp_key] = custom_timestamp
-
-    return log
-
-
-def add_relative_timestamp_between_activities(
-    log, *, trace_key, timestamp_key, custom_timestamp_key):
-    
-    traces = list(log.groupby(trace_key).groups.values())
-    log[custom_timestamp_key] = 0.0
-
-    for t in traces:
-        for n, a in enumerate(t):
-            if n == 0:
-                log.loc[a, custom_timestamp_key] = 0.0
-                continue
-
-            log.loc[a, custom_timestamp_key] = (log.iloc[t[n]][timestamp_key] - log.iloc[t[n-1]][timestamp_key]).total_seconds() / 60.0
-
-    return log
-
-
+from src.logs.io import read_log, write_log
+from src.logs.timestamps import add_relative_timestamp_between_activities, add_trace_attribute_relative_timestamp_to_first_activity
 
 if __name__ == '__main__':
     import argparse
 
-    from src.configs import GEN_TIMESTAMP_KEY, RELATIVE_TIMESTAMP_FROM_START_KEY, load_training_config
+    from src.configs import load_training_config
+    from src.logs.keys import GEN_TIMESTAMP_KEY, RELATIVE_TIMESTAMP_FROM_START_KEY
 
     parser = argparse.ArgumentParser(
         description='Turn the absolute timestamps of a raw log into the relative ones the model consumes.'
@@ -82,7 +45,7 @@ if __name__ == '__main__':
         custom_timestamp_key=dataset.keys.timestamp,
     )
 
-    log.to_csv(output_path, sep=dataset.csv_separator, index=False)
+    write_log(log, output_path, separator=dataset.csv_separator, index=False)
 
     print(f'Preprocessed log saved at {output_path}')
     print(f'Execution time: {time.time() - start_time} seconds')

@@ -1,8 +1,8 @@
 import pm4py
 import os
 
-from src.configs import GEN_TIMESTAMP_KEY
-from src.datasets.utils import read_log
+from src.logs.io import read_log, write_log
+from src.logs.keys import GEN_TIMESTAMP_KEY
 
 def split_random(log_path, *, output_path, split_perc, csv_sep, case_id_key):
     assert len(split_perc) == 3
@@ -22,13 +22,13 @@ def split_random(log_path, *, output_path, split_perc, csv_sep, case_id_key):
     assert len(train_cases) + len(val_cases) + len(test_cases) == len(total_cases)
 
     if str(log_path).endswith('.xes'):
-        pm4py.write_xes(train, os.path.join(output_path, 'train.xes'))
-        pm4py.write_xes(val, os.path.join(output_path, 'val.xes'))
-        pm4py.write_xes(test, os.path.join(output_path, 'test.xes'))
+        write_log(train, os.path.join(output_path, 'train.xes'))
+        write_log(val, os.path.join(output_path, 'val.xes'))
+        write_log(test, os.path.join(output_path, 'test.xes'))
     else:
-        train.to_csv(os.path.join(output_path, 'train.csv'), sep=csv_sep)
-        val.to_csv(os.path.join(output_path, 'val.csv'), sep=csv_sep)
-        test.to_csv(os.path.join(output_path, 'test.csv'), sep=csv_sep)
+        write_log(train, os.path.join(output_path, 'train.csv'), separator=csv_sep)
+        write_log(val, os.path.join(output_path, 'val.csv'), separator=csv_sep)
+        write_log(test, os.path.join(output_path, 'test.csv'), separator=csv_sep)
 
 
 def split_temporal(log_path, *, output_path, split_perc, csv_sep, case_id_key, timestamp_key=GEN_TIMESTAMP_KEY):
@@ -62,13 +62,13 @@ def split_temporal(log_path, *, output_path, split_perc, csv_sep, case_id_key, t
     print(f'Train cases: {len(train_cases)}, Val cases: {len(val_cases)}, Test cases: {len(test_cases)}')
 
     if str(log_path).endswith('.xes'):
-        pm4py.write_xes(train, os.path.join(output_path, 'train.xes'))
-        pm4py.write_xes(val, os.path.join(output_path, 'val.xes'))
-        pm4py.write_xes(test, os.path.join(output_path, 'test.xes'))
+        write_log(train, os.path.join(output_path, 'train.xes'))
+        write_log(val, os.path.join(output_path, 'val.xes'))
+        write_log(test, os.path.join(output_path, 'test.xes'))
     else:
-        train.to_csv(os.path.join(output_path, 'train.csv'), sep=csv_sep, index=False)
-        val.to_csv(os.path.join(output_path, 'val.csv'), sep=csv_sep, index=False)
-        test.to_csv(os.path.join(output_path, 'test.csv'), sep=csv_sep, index=False)
+        write_log(train, os.path.join(output_path, 'train.csv'), separator=csv_sep, index=False)
+        write_log(val, os.path.join(output_path, 'val.csv'), separator=csv_sep, index=False)
+        write_log(test, os.path.join(output_path, 'test.csv'), separator=csv_sep, index=False)
 
 
 def split_temporal_arbitrary_num_splits(log_path, *, output_path, split_perc, csv_sep, case_id_key, timestamp_key=GEN_TIMESTAMP_KEY):
@@ -99,9 +99,9 @@ def split_temporal_arbitrary_num_splits(log_path, *, output_path, split_perc, cs
         # write splits to files
         for i, split in enumerate(splits):
                 if str(log_path).endswith('.xes'):
-                        pm4py.write_xes(split, os.path.join(output_path, f'split_{i+1}.xes'))
+                        write_log(split, os.path.join(output_path, f'split_{i+1}.xes'))
                 else:
-                        split.to_csv(os.path.join(output_path, f'split_{i+1}.csv'), sep=csv_sep)
+                        write_log(split, os.path.join(output_path, f'split_{i+1}.csv'), separator=csv_sep)
 
         print(f'Split case counts: {[len(split) for split in splits]}')
 
@@ -134,9 +134,9 @@ def split_temporal_fixed_split_size(log_path, *, output_path, num_splits, split_
     # write splits to files
     for i, split in enumerate(splits):
         if str(log_path).endswith('.xes'):
-            pm4py.write_xes(split, os.path.join(output_path, f'split_{i+1}.xes'))
+            write_log(split, os.path.join(output_path, f'split_{i+1}.xes'))
         else:
-            split.to_csv(os.path.join(output_path, f'split_{i+1}.csv'), sep=csv_sep)
+            write_log(split, os.path.join(output_path, f'split_{i+1}.csv'), separator=csv_sep)
 
     print(f'Split case counts: {[len(split) for split in splits]}')
 

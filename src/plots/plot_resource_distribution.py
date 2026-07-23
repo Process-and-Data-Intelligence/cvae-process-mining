@@ -2,7 +2,7 @@ import os
 from matplotlib import pyplot as plt
 import pandas as pd
 
-from src.datasets.utils import read_log
+from src.logs.io import read_log
 from src.datasets.utils import get_dataset_attributes_info
 
 

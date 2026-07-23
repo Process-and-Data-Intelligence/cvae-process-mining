@@ -15,8 +15,9 @@ from log_distance_measures.circadian_workforce_distribution import circadian_wor
 # our custom cwd metric
 from src.evaluation.cwd_custom import circadian_workforce_distribution_distance_weekly
 
-from src.configs import GEN_TIMESTAMP_KEY, Method
-from src.datasets.utils import read_log
+from src.logs.io import read_log
+from src.evaluation.methods import Method
+from src.logs.keys import GEN_TIMESTAMP_KEY
 
 #: Methods that emit a role rather than a resource, in a column of their own.
 ROLE_GENERATING_METHODS = (Method.LSTM_1, Method.LSTM_2)

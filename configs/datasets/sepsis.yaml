@@ -2,10 +2,9 @@ dataset:
   max_trace_length: 50
   trace_attributes: [Diagnose, Age]
 
-evaluation:
-  generation:
-    # How many traces to generate per label, so the generated log's label distribution
-    # matches the real one.
-    labels:
-      deviant: 23
-      regular: 134
+generation:
+  # How many traces to generate per label, so the generated log's label distribution
+  # matches the real one.
+  labels:
+    deviant: 23
+    regular: 134

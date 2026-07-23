@@ -27,12 +27,13 @@ import yaml
 from src.configs.paths import (
     DATASET_CONFIGS_DIR,
     EVAL_DEFAULT_CONFIG_FILE,
+    GENERATE_DEFAULT_CONFIG_FILE,
     TRAIN_DEFAULT_CONFIG_FILE,
     resolve_path,
 )
-from src.configs.schema import EvalConfig, TrainConfig
+from src.configs.schema import EvalConfig, GenerateConfig, TrainConfig
 
-ConfigT = TypeVar('ConfigT', TrainConfig, EvalConfig)
+ConfigT = TypeVar('ConfigT', TrainConfig, EvalConfig, GenerateConfig)
 
 #: CLI destinations shared by both pipelines: dataset selection and shared paths.
 COMMON_CLI_OVERRIDES = {
@@ -54,8 +55,12 @@ TRAIN_CLI_OVERRIDES = {
 
 EVAL_CLI_OVERRIDES = {
     **COMMON_CLI_OVERRIDES,
-    'model_path': ('evaluation', 'model_path'),
     'input_path': ('paths', 'input'),
+}
+
+GENERATE_CLI_OVERRIDES = {
+    **COMMON_CLI_OVERRIDES,
+    'model_path': ('model_path',),
 }
 
 
@@ -167,4 +172,13 @@ def load_evaluation_config(args: Optional[argparse.Namespace] = None) -> EvalCon
         default_file=EVAL_DEFAULT_CONFIG_FILE,
         schema=EvalConfig,
         cli_overrides_table=EVAL_CLI_OVERRIDES,
+    )
+
+
+def load_generation_config(args: Optional[argparse.Namespace] = None) -> GenerateConfig:
+    return _load_config(
+        args,
+        default_file=GENERATE_DEFAULT_CONFIG_FILE,
+        schema=GenerateConfig,
+        cli_overrides_table=GENERATE_CLI_OVERRIDES,
     )

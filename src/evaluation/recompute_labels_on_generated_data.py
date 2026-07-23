@@ -4,13 +4,13 @@ from datetime import timedelta
 import numpy as np
 import pm4py
 
-from src.configs import (
+from src.logs.io import read_log
+from src.logs.keys import (
     GEN_ACTIVITY_KEY as ACTIVITY_KEY,
     GEN_TIMESTAMP_KEY as TIMESTAMP_KEY,
     GEN_TRACE_KEY as CASE_ID_KEY,
     RECOMPUTED_LABEL_KEY,
 )
-from src.datasets.utils import read_log
 
 # The generated logs keep the label under the plain 'label' column, next to the
 # pm4py 'case:label' one.

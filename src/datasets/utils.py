@@ -1,34 +1,9 @@
 import json
-import pm4py
 import torch
-import pandas as pd
-from contextlib import contextmanager, nullcontext, redirect_stderr, redirect_stdout
-from os import devnull
 from pathlib import Path
 from typing import Union
 
-from src.configs.constants import GEN_TIMESTAMP_KEY
-
-def read_log(
-    dataset_path: Union[str, Path],
-    *,
-    separator: str,
-    timestamp_key: str = GEN_TIMESTAMP_KEY,
-    verbose: bool = True
-):
-    """Read xes or csv logs"""
-    dataset_path = Path(dataset_path)
-
-    with suppress_stdout_stderr() if verbose is False else nullcontext():
-        if dataset_path.suffix == '.xes':
-            log = pm4py.read_xes(str(dataset_path))
-        elif dataset_path.suffix == '.csv':
-            log = pd.read_csv(dataset_path, sep=separator)
-            log[timestamp_key] = pd.to_datetime(log[timestamp_key], format='mixed')
-        else:
-            raise ValueError(f'Unsupported file extension: {dataset_path.suffix}')
-
-    return log
+from src.logs.io import read_log
 
 
 def get_dataset_attributes_info(
@@ -83,14 +58,6 @@ def get_dataset_attributes_info(
         dataset_attributes_info['trace_attributes'].append(trace_attribute_info)
 
     return dataset_attributes_info
-
-
-@contextmanager
-def suppress_stdout_stderr():
-    """A context manager that redirects stdout and stderr to devnull"""
-    with open(devnull, 'w') as fnull:
-        with redirect_stderr(fnull) as err, redirect_stdout(fnull) as out:
-            yield (err, out)
 
 
 def move_to_device(data, device):

@@ -3,7 +3,7 @@ import torch
 from typing import TYPE_CHECKING
 from torch.nn.functional import one_hot
 
-from src.configs import EOT_ACTIVITY, EOT_RESOURCE, PADDING_ACTIVITY, PADDING_RESOURCE
+from src.logs.keys import EOT_ACTIVITY, EOT_RESOURCE, PADDING_ACTIVITY, PADDING_RESOURCE
 
 if TYPE_CHECKING:
     from src.configs import DatasetInfo

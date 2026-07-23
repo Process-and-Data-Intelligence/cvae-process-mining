@@ -1,11 +1,9 @@
 import glob
 import os
-import time
 from typing import Dict, List
 
 from matplotlib import pyplot as plt
 
-from src.generation.generate_log import generate_log
 from src.evaluation.recompute_labels_on_generated_data import recompute_labels_on_generated_data
 from src.evaluation.conformance import compute_conformance, discover_declare_model
 from src.evaluation.compute_log_distance_measure import compute_log_distance_measure
@@ -17,14 +15,11 @@ from src.plots.plot_resource_distribution import plot_resource_distribution
 from src.plots.plot_activity_distribution_by_resource import plot_activity_distribution_by_resource
 from src.plots.plot_trace_attribute_distributions import plot_trace_attribute_distributions
 
-from src.configs import (
-    CONTROL_FLOW_MEASURES,
-    DatasetInfo,
-    EvalConfig,
+from src.configs import DatasetInfo, EvalConfig
+from src.datasets.utils import save_dict_to_json
+from src.evaluation.measures import CONTROL_FLOW_MEASURES, RESOURCE_MEASURES, TIME_MEASURES
+from src.evaluation.methods import (
     EXPECTED_LOG_COUNTS,
-    GEN_ACTIVITY_KEY,
-    GEN_RESOURCE_KEY,
-    GEN_TRACE_KEY,
     GENERATED_METHOD,
     METHODS_FOR_CWD_RESOURCES,
     METHODS_FOR_RESOURCE_PLOTS,
@@ -32,11 +27,9 @@ from src.configs import (
     METHODS_WITH_LABELS,
     METHODS_WITH_RESOURCES,
     REAL_LOG_METHODS,
-    RESOURCE_MEASURES,
-    TIME_MEASURES,
     Method,
 )
-from src.datasets.utils import save_dict_to_json
+from src.logs.keys import GEN_ACTIVITY_KEY, GEN_RESOURCE_KEY, GEN_TRACE_KEY
 
 plt.set_loglevel('warning')
 
@@ -62,38 +55,20 @@ def generated_log_keys(method: Method, dataset_info: DatasetInfo):
     return GEN_TRACE_KEY, GEN_ACTIVITY_KEY, GEN_RESOURCE_KEY
 
 
-def collect_log_paths(model, config: EvalConfig, dataset_info: DatasetInfo) -> Dict[Method, List[str]]:
+def collect_log_paths(config: EvalConfig) -> Dict[Method, List[str]]:
     """
     Gather the logs to evaluate, one list per method.
 
-    The logs of our own model are generated now unless `evaluation.generation` is
-    disabled, in which case the ones already on disk are reused. Every other method is
-    read from its sub-folder of `paths.input`.
+    `cvae`'s logs are produced ahead of time by `pipelines/generate.py` and read from
+    `<output>/gen`. Every other method is read from its sub-folder of `paths.input`.
     """
     evaluation = config.evaluation
-    output_path = config.paths.output
-    generated_dir = output_path / 'gen'
+    generated_dir = config.paths.output / 'gen'
 
     log_paths = {method: [] for method in evaluation.methods}
 
     if GENERATED_METHOD in log_paths:
-        if evaluation.generation is None:
-            log_paths[GENERATED_METHOD] = glob.glob(os.path.join(generated_dir, '*.csv'))
-        else:
-            start_time = time.time()
-
-            for i in range(evaluation.generation.num_generations):
-                print(f'Generating log {i + 1}/{evaluation.generation.num_generations}')
-                log_paths[GENERATED_METHOD].append(generate_log(
-                    model,
-                    labels=evaluation.generation.labels,
-                    dataset_info=dataset_info,
-                    output_path=generated_dir,
-                    output_name=f'gen{i + 1}',
-                ))
-
-            with open(output_path / 'generation_time.txt', mode='w') as f:
-                f.write(str(time.time() - start_time))
+        log_paths[GENERATED_METHOD] = glob.glob(os.path.join(generated_dir, '*.csv'))
 
     for method in log_paths:
         if method is GENERATED_METHOD:
@@ -185,27 +160,15 @@ def compute_conformances(config: EvalConfig, dataset_info: DatasetInfo, log_path
         for i, log_path in enumerate(paths):
             output_name = f'gen_{method.key}_{filter_name}_{i + 1}'
 
-            try:
-                value = compute_conformance(
-                    log_path,
-                    declare_model_path,
-                    output_path=output_path,
-                    output_name=output_name,
-                    dataset_info=dataset_info,
-                    filter_log_by=filter_log_by,
-                    consider_vacuity=conformance.consider_vacuity,
-                )
-            except Exception as e:
-                print(f'Error computing conformance for {method.key} {i + 1}: {e}\nTrying with .xes log...')
-                value = compute_conformance(
-                    log_path.replace('.csv', '.xes'),
-                    declare_model_path,
-                    output_path=output_path,
-                    output_name=output_name,
-                    dataset_info=dataset_info,
-                    filter_log_by=filter_log_by,
-                    consider_vacuity=conformance.consider_vacuity,
-                )
+            value = compute_conformance(
+                log_path,
+                declare_model_path,
+                output_path=output_path,
+                output_name=output_name,
+                dataset_info=dataset_info,
+                filter_log_by=filter_log_by,
+                consider_vacuity=conformance.consider_vacuity,
+            )
 
             results[method].append(value)
 
@@ -467,13 +430,11 @@ def make_plots(config: EvalConfig, dataset_info: DatasetInfo, log_paths) -> None
             )
 
 
-def evaluate_generation(model, config: EvalConfig, dataset_info: DatasetInfo) -> None:
-    """Generate logs with the given model and evaluate them against the test log."""
-    model.eval()
-
+def evaluate_generation(config: EvalConfig, dataset_info: DatasetInfo) -> None:
+    """Evaluate previously generated logs against the test log."""
     config.paths.output.mkdir(parents=True, exist_ok=True)
 
-    log_paths = collect_log_paths(model, config, dataset_info)
+    log_paths = collect_log_paths(config)
 
     if config.evaluation.recompute_labels:
         recompute_labels(config, dataset_info, log_paths)

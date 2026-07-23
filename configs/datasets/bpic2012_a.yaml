@@ -2,10 +2,9 @@ dataset:
   max_trace_length: 100
   trace_attributes: [AMOUNT_REQ]
 
-evaluation:
-  generation:
-    # How many traces to generate per label, so the generated log's label distribution
-    # matches the real one (the case-level label counts of datasets/bpic2012_a/test.csv).
-    labels:
-      deviant: 181
-      regular: 756
+generation:
+  # How many traces to generate per label, so the generated log's label distribution
+  # matches the real one (the case-level label counts of datasets/bpic2012_a/test.csv).
+  labels:
+    deviant: 181
+    regular: 756

@@ -3,8 +3,8 @@ import matplotlib.pyplot as plt
 from matplotlib.lines import Line2D
 from math import ceil
 
-from src.configs import GEN_TIMESTAMP_KEY
-from src.datasets.utils import read_log
+from src.logs.keys import GEN_TIMESTAMP_KEY
+from src.logs.io import read_log
 
 def plot_activity_duration_distributions(
     log_paths,

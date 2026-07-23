@@ -1,0 +1,29 @@
+# Base generation configuration, and the canonical reference for every generation
+# option.
+#
+# This is the file `python -m pipelines.generate` starts from (see `src.configs.loader`):
+# it is merged with `configs/datasets/<name>.yaml` and then with whatever is passed on
+# the command line. Do not edit it to configure a single run: pass `--config` with your
+# own copy instead, or override individual values on the command line.
+#
+# See configs/train.yaml and configs/evaluate.yaml for the other two pipelines' own
+# base configuration.
+
+seed: 42
+
+paths:                      # relative paths are resolved against the repository root
+  datasets: datasets
+  output: output
+
+dataset:
+  name: sepsis                # selects configs/datasets/<name>.yaml
+  # csv_separator and keys default to the column names shared by every preprocessed
+  # log (see src.configs.schema.DatasetKeys); a dataset config may override them.
+
+model_path: null            # null resolves the best model of the last training run
+
+generation:
+  # Number of logs to generate, so that metrics can be reported as distributions.
+  num_generations: 10
+  # `labels` (how many traces to generate per label) is dataset specific and set in
+  # configs/datasets/<name>.yaml.

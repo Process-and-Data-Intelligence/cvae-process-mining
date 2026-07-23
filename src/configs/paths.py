@@ -6,6 +6,7 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent
 CONFIGS_DIR = PROJECT_ROOT / 'configs'
 TRAIN_DEFAULT_CONFIG_FILE = CONFIGS_DIR / 'train.yaml'
 EVAL_DEFAULT_CONFIG_FILE = CONFIGS_DIR / 'evaluate.yaml'
+GENERATE_DEFAULT_CONFIG_FILE = CONFIGS_DIR / 'generate.yaml'
 DATASET_CONFIGS_DIR = CONFIGS_DIR / 'datasets'
 
 

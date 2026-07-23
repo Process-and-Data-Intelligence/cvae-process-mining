@@ -2,7 +2,7 @@ import os
 import matplotlib.pyplot as plt
 from matplotlib.lines import Line2D
 
-from src.datasets.utils import read_log
+from src.logs.io import read_log
 
 def plot_trace_attribute_distributions(
     original_log_path,

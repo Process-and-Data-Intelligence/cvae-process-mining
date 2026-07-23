@@ -3,8 +3,8 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Optional, Union
 from torch.utils.data import Dataset
 
-from src.configs import EOT_ACTIVITY, EOT_RESOURCE, PADDING_ACTIVITY, PADDING_RESOURCE
-from src.datasets.utils import read_log
+from src.logs.io import read_log
+from src.logs.keys import EOT_ACTIVITY, EOT_RESOURCE, PADDING_ACTIVITY, PADDING_RESOURCE
 
 if TYPE_CHECKING:
     from src.configs import DatasetInfo

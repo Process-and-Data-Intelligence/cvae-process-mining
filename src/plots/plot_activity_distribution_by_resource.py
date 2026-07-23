@@ -3,7 +3,7 @@ from math import ceil
 from matplotlib import pyplot as plt
 from matplotlib.lines import Line2D
 
-from src.datasets.utils import read_log
+from src.logs.io import read_log
 
 def plot_activity_distribution_by_resource(original_log_path, generated_log_path, *, dataset_info, output_path, output_filename):
     os.makedirs(output_path, exist_ok=True)

@@ -11,9 +11,9 @@ from typing import Any, Dict, List
 
 from pydantic import BaseModel, ConfigDict
 
-from src.configs.constants import RELATIVE_TIMESTAMP_FROM_START_KEY
 from src.configs.schema import DatasetConfig, PathsConfig
 from src.datasets.utils import get_dataset_attributes_info
+from src.logs.keys import RELATIVE_TIMESTAMP_FROM_START_KEY
 
 
 class DatasetInfo(BaseModel):

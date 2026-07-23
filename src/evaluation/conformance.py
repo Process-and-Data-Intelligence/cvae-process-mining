@@ -7,8 +7,8 @@ from Declare4Py.ProcessModels.DeclareModel import DeclareModel
 from Declare4Py.ProcessMiningTasks.Discovery.DeclareMiner import DeclareMiner
 from Declare4Py.ProcessMiningTasks.ConformanceChecking.MPDeclareAnalyzer import MPDeclareAnalyzer
 
-from src.configs import GEN_ACTIVITY_KEY, GEN_TIMESTAMP_KEY, GEN_TRACE_KEY
-from src.datasets.utils import read_log
+from src.logs.keys import GEN_ACTIVITY_KEY, GEN_TIMESTAMP_KEY, GEN_TRACE_KEY
+from src.logs.io import read_log, write_log
 
 #: Declare4Py only understands logs that follow the pm4py naming convention, so every
 #: log is converted to it before being analysed.
@@ -26,7 +26,7 @@ def _convert_csv_log_to_xes(log_path, *, csv_separator, output_path, case_key, a
     # Ensure that the case id column is of type string (required by pm4py.write_xes)
     log[GEN_TRACE_KEY] = log[GEN_TRACE_KEY].astype(str)
 
-    pm4py.write_xes(log, converted_log_path, case_id_key=GEN_TRACE_KEY)
+    write_log(log, converted_log_path, case_id_key=GEN_TRACE_KEY)
 
     return converted_log_path
 
@@ -58,7 +58,7 @@ def _prepare_log_as_xes(log_path, *, output_path, output_name, filter_log_by, lo
             log_csv = read_log(xes_path, separator=log_csv_separator, verbose=False)
             log_csv = log_csv[log_csv[LABEL_KEY] == filter_log_by]
             filtered_csv_path = os.path.join(output_path, f'{output_name}_tmp.csv')
-            log_csv.to_csv(filtered_csv_path, sep=log_csv_separator, index=False)
+            write_log(log_csv, filtered_csv_path, separator=log_csv_separator, index=False)
             xes_path = _convert_csv_log_to_xes(
                 filtered_csv_path,
                 csv_separator=log_csv_separator,
@@ -76,7 +76,7 @@ def _prepare_log_as_xes(log_path, *, output_path, output_name, filter_log_by, lo
                 xes_log, attribute_key=LABEL_KEY, values=[filter_log_by], retain=True, level='case',
             )
             xes_path = os.path.join(output_path, f'{output_name}.xes')
-            pm4py.write_xes(filtered_xes_log, file_path=xes_path)
+            write_log(filtered_xes_log, xes_path)
 
     if xes_path is None:
         return str(log_path), False

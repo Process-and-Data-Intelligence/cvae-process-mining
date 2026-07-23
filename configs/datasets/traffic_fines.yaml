@@ -2,10 +2,9 @@ dataset:
   max_trace_length: 20
   trace_attributes: [vehicleClass, amount]
 
-evaluation:
-  generation:
-    # How many traces to generate per label, so the generated log's label distribution
-    # matches the real one (the case-level label counts of datasets/traffic_fines/test.csv).
-    labels:
-      deviant: 233
-      regular: 6247
+generation:
+  # How many traces to generate per label, so the generated log's label distribution
+  # matches the real one (the case-level label counts of datasets/traffic_fines/test.csv).
+  labels:
+    deviant: 233
+    regular: 6247
