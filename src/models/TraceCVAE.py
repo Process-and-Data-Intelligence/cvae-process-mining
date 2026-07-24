@@ -3,11 +3,11 @@ from torch import nn
 import torch.nn.functional as F
 from torch.nn.utils.rnn import pack_padded_sequence, pad_packed_sequence
 
-from src.models.trace_cvae.spec import TraceCVAESpec
+from src.configs.model_spec import ModelSpec
 
 class Encoder(nn.Module):
     """PyTorch model for the encoder of a VAE (c_dim = 0) or Conditional VAE (c_dim > 0)"""
-    def __init__(self, spec: TraceCVAESpec, activity_embedding: nn.Embedding, resource_embedding: nn.Embedding):
+    def __init__(self, spec: ModelSpec, activity_embedding: nn.Embedding, resource_embedding: nn.Embedding):
         super().__init__()
         self.spec = spec
         self.dropout = nn.Dropout(p=spec.dropout_p)
@@ -38,7 +38,7 @@ class Encoder(nn.Module):
         """Embed the trace attributes and compress them to a single vector"""
         if not self.has_attributes:
             return None
-        
+
         embeds = []
         for attr in self.spec.trace_attributes:
             # If the attribute is categorical, use the embedding layer
@@ -49,7 +49,7 @@ class Encoder(nn.Module):
                 embeds.append(attributes[attr['name']].unsqueeze(1).float())
             else:
                 raise ValueError(f"Unknown trace attribute type: {attr['type']}")
-        
+
         # Concatenate all attribute embeddings and compress them
         embeds = torch.cat(embeds, dim=1)
         return self.dropout(F.relu(self.attribute_compressor(embeds)))
@@ -59,7 +59,7 @@ class Encoder(nn.Module):
         """Embed the control flow of the trace: its activities, timestamps, and resources"""
         # Embed activities
         event_features = self.activity_embedding(activities)                    # (batch_size, max_trace_length, activity_embedding_dim)
-        
+
         # Add a dimension (2D -> 3D) to timestamps to concatenate with event features
         timestamps = timestamps.unsqueeze(dim=2)                                # (batch_size, max_trace_length, 1)
         event_features = torch.cat((event_features, timestamps), dim=2)         # (batch_size, max_trace_length, activity_embedding_dim + 1)
@@ -69,15 +69,15 @@ class Encoder(nn.Module):
         event_features = torch.cat((event_features, resource_embeds), dim=2)    # (batch_size, max_trace_length, activity_embedding_dim + 1 + resource_embedding_dim)
 
         # Retrieve the lengths of the traces (number of events)
-        trace_lengths = activities.argmax(dim=1).to('cpu')                      # (batch_size,)                         
-        
+        trace_lengths = activities.argmax(dim=1).to('cpu')                      # (batch_size,)
+
         # Pack the padded sequence of event features for LSTM processing
         packed_events = pack_padded_sequence(event_features, trace_lengths, batch_first=True, enforce_sorted=False)
         # Pass the packed sequence through the LSTM to get the control flow representation
         packed_control_flow, _ = self.trace_encoder(packed_events)
         # Unpack the packed sequence back to a padded sequence
         control_flow, _ = pad_packed_sequence(packed_control_flow, batch_first=True)
-        
+
         # Select the last hidden state of the LSTM for each trace, which corresponds to the control flow representation of the entire trace
         control_flow = control_flow[torch.arange(control_flow.shape[0]), trace_lengths-1]   # (batch_size, hidden_size)
         control_flow = self.dropout(control_flow)
@@ -113,7 +113,7 @@ class Encoder(nn.Module):
 
 class Decoder(nn.Module):
     """PyTorch model for the decoder of a VAE (c_dim = 0) or Conditional VAE (c_dim > 0)"""
-    def __init__(self, spec: TraceCVAESpec, activity_embedding, resource_embedding):
+    def __init__(self, spec: ModelSpec, activity_embedding, resource_embedding):
         super().__init__()
 
         self.spec = spec
@@ -294,7 +294,7 @@ class TraceCVAE(nn.Module):
     (attributes, activities) -> (attribute_embeds, event_features) -> (attribute_embeds, control_flow)
     -> trace_repr -> z -> trace_repr (reconstructed) -> (attributes_rec, event_features_rec) -> (attributes_rec, activities_rec)
     """
-    def __init__(self, spec: TraceCVAESpec):
+    def __init__(self, spec: ModelSpec):
         super().__init__()
 
         self.spec = spec
@@ -332,5 +332,5 @@ class TraceCVAE(nn.Module):
         mean, std = self.encode(x, c)
         epsilon = torch.randn_like(std)
         z = mean + std * epsilon # reparametrization trick
-        
+
         return self.decode(z, c), mean, std

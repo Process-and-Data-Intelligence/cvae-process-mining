@@ -2,13 +2,13 @@ from typing import TYPE_CHECKING, Any, Dict, List
 
 from pydantic import BaseModel, ConfigDict
 
-from src.models.trace_cvae.config import TraceCVAEConfig
+from src.configs.schema import ModelConfig
 
 if TYPE_CHECKING:
     from src.configs.dataset_info import DatasetInfo
 
 
-class TraceCVAESpec(BaseModel):
+class ModelSpec(BaseModel):
     """Immutable, fully resolved description of the model to build."""
     model_config = ConfigDict(frozen=True, extra='forbid')
 
@@ -72,7 +72,7 @@ class TraceCVAESpec(BaseModel):
         return self.activity_embedding_dim + self.resource_embedding_dim + 1
 
     @classmethod
-    def build(cls, dataset_info: 'DatasetInfo', model_config: TraceCVAEConfig, params: dict) -> 'TraceCVAESpec':
+    def build(cls, dataset_info: 'DatasetInfo', model_config: ModelConfig, params: dict) -> 'ModelSpec':
         """
         Resolve the architecture of one run.
 
@@ -85,5 +85,5 @@ class TraceCVAESpec(BaseModel):
             num_resources=dataset_info.num_resources,
             max_trace_length=dataset_info.max_trace_length,
             c_dim=dataset_info.num_labels if model_config.is_conditional else 0,
-            **{name: params[name] for name in TraceCVAEConfig.TUNABLE_FIELDS},
+            **{name: params[name] for name in ModelConfig.TUNABLE_FIELDS},
         )

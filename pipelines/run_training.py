@@ -1,4 +1,5 @@
 import math
+import shutil
 from functools import partial
 import torch
 import yaml
@@ -8,7 +9,7 @@ from ray.air.config import RunConfig
 from ray.tune.schedulers import ASHAScheduler
 
 from src.configs import build_dataset_info, build_train_parser, load_training_config
-from src.models import best_model_path_for_epoch, record_best_model
+from src.models import BEST_MODEL_FILENAME, best_model_path_for_epoch
 from src.training.early_stopping import EarlyStopper
 from src.training.train import train
 
@@ -165,18 +166,14 @@ def main():
         results, config.training.kl_annealing_full_weight,
     )
 
-    # evaluate.py and generate.py pick this up, so the model never has to be copied by hand
-    record_best_model(
-        output_dir,
-        model_path=best_model_path,
-        dataset=dataset_info.name,
-        val_loss=best_model_metrics['val_loss'],
-        params=best_model_metrics['config'],
-    )
+    # Copied out of Ray Tune's trial directory to a stable, predictable path: what
+    # `pipelines/generate.py --model` is meant to be pointed at.
+    best_model_dest = output_dir / BEST_MODEL_FILENAME
+    shutil.copy2(best_model_path, best_model_dest)
 
     write_report([
         f'Best trial config: {best_model_metrics["config"]}',
-        f'Best model: {best_model_path}',
+        f'Best model: {best_model_dest}',
         f'Best trial val_loss: {best_model_metrics["val_loss"]}',
     ], output_dir / 'stats.txt')
 

@@ -17,6 +17,10 @@ dataset file's `evaluation` block and vice versa.
 
 The last point is why every argparse default is `None`: a flag that was not passed
 must not overwrite what the YAML says.
+
+Every pipeline's `paths.output` is namespaced with a `<dataset.name>` subfolder once
+validation is done, so runs on different datasets never collide, and generation's and
+evaluation's outputs agree on where to find each other's files.
 """
 import argparse
 from pathlib import Path
@@ -154,7 +158,14 @@ def _load_config(
 
     merged = deep_merge(deep_merge(base, dataset), overrides)
 
-    return schema.model_validate(merged)
+    config = schema.model_validate(merged)
+
+    # Every schema this loader builds has both sections, and namespacing here, once,
+    # covers every place downstream that reads `paths.output` without having to touch
+    # each of them individually.
+    config.paths.output = config.paths.output / config.dataset.name
+
+    return config
 
 
 def load_training_config(args: Optional[argparse.Namespace] = None) -> TrainConfig:

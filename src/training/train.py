@@ -7,12 +7,13 @@ from torch import optim
 from ray.train import report, get_context
 
 from src.configs import DatasetInfo
-from src.configs.schema import TrainingConfig
+from src.configs.model_spec import ModelSpec
+from src.configs.schema import ModelConfig, TrainingConfig
 from src.datasets.dataset import GenericDataset
 from src.datasets.encoding import Encoding
 from src.datasets.utils import move_to_device
-from src.models import best_model_path_for_epoch, get_model_entry, save_checkpoint
-from src.models.trace_cvae.config import TraceCVAEConfig
+from src.models import best_model_path_for_epoch, save_checkpoint
+from src.models.TraceCVAE import TraceCVAE
 from src.training.annealing import cyclical_linear_weights
 from src.training.loss import reconstruction_loss_fn, kl_divergence_loss_fn
 
@@ -124,13 +125,13 @@ def train(
     params,
     *,
     dataset_info: DatasetInfo,
-    model_config: TraceCVAEConfig,
+    model_config: ModelConfig,
     training: TrainingConfig,
     device,
     seed
 ) -> None:
     """
-    Train the model selected by `model_config.architecture` on the given dataset.
+    Train the model on the given dataset.
     """
     # Datasets and dataloaders
     generator = torch.Generator().manual_seed(seed)
@@ -141,9 +142,8 @@ def train(
     val_loader = DataLoader(dataset=val_dataset, batch_size=params['batch_size'], shuffle=True, generator=generator)
 
     # Instantiate model and move it to the device
-    entry = get_model_entry(model_config.architecture)
-    spec = entry.spec_class.build(dataset_info, model_config, params)
-    model = entry.model_class(spec).to(device)
+    spec = ModelSpec.build(dataset_info, model_config, params)
+    model = TraceCVAE(spec).to(device)
     
     # Define the optimizer
     optimizer = optim.Adam(model.parameters(), lr=params['lr'])
@@ -195,7 +195,6 @@ def train(
             # never collide on the same file
             best_model_path = save_checkpoint(
                 model,
-                architecture=model_config.architecture,
                 model_spec=spec.model_dump(),
                 path=best_model_path_for_epoch(get_context().get_trial_dir(), epoch + 1),
             )

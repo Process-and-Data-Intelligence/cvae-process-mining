@@ -13,14 +13,18 @@ seed: 42
 
 paths:                      # relative paths are resolved against the repository root
   datasets: datasets
-  output: output
+  output: output             # actual output goes under output/<dataset.name>
 
 dataset:
   name: sepsis                # selects configs/datasets/<name>.yaml
   # csv_separator and keys default to the column names shared by every preprocessed
   # log (see src.configs.schema.DatasetKeys); a dataset config may override them.
 
-model_path: null            # null resolves the best model of the last training run
+# Checkpoint to generate from. Required: pass --model, or a --config copy with this set.
+# `run_training.py` copies the best model of a training run to <output>/<dataset>/best-model.pt;
+# this placeholder is deliberately never a real path, so a forgotten override fails loudly
+# instead of silently picking up whatever dataset happens to default to above.
+model_path: path/to/best-model.pt
 
 generation:
   # Number of logs to generate, so that metrics can be reported as distributions.

@@ -1,6 +1,5 @@
 """
-Building blocks shared by every configuration section, including a model
-architecture's own config class under `src/models/<architecture>/config.py`.
+Building blocks shared by every configuration section.
 """
 from typing import List, TypeVar, Union
 

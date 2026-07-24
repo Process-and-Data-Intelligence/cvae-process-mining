@@ -1,7 +1,6 @@
 import os
 from pathlib import Path
 
-import pm4py
 from Declare4Py.D4PyEventLog import D4PyEventLog
 from Declare4Py.ProcessModels.DeclareModel import DeclareModel
 from Declare4Py.ProcessMiningTasks.Discovery.DeclareMiner import DeclareMiner
@@ -33,17 +32,30 @@ def _convert_csv_log_to_xes(log_path, *, csv_separator, output_path, case_key, a
 
 def _prepare_log_as_xes(log_path, *, output_path, output_name, filter_log_by, log_csv_separator,
                         case_key, activity_key, timestamp_key=GEN_TIMESTAMP_KEY):
-    """Convert `log_path` to XES and/or filter it by label, ready for Declare4Py.
+    """Convert `log_path` to XES and, if given, filter it by label, ready for Declare4Py.
 
-    Returns `(xes_path, is_temporary)`. `is_temporary` tells the caller whether
-    `xes_path` was created here and should be removed once it's done with it.
+    Returns the path to the produced XES file, which the caller owns and should remove
+    once it's done with it.
     """
     log_path = Path(log_path)
-    xes_path = None
 
-    if log_path.suffix == '.csv':
+    xes_path = _convert_csv_log_to_xes(
+        log_path,
+        csv_separator=log_csv_separator,
+        output_path=output_path,
+        case_key=case_key,
+        activity_key=activity_key,
+        timestamp_key=timestamp_key,
+        output_name=f'{output_name}.xes',
+    )
+
+    if filter_log_by:
+        log_csv = read_log(xes_path, separator=log_csv_separator, verbose=False)
+        log_csv = log_csv[log_csv[LABEL_KEY] == filter_log_by]
+        filtered_csv_path = os.path.join(output_path, f'{output_name}_tmp.csv')
+        write_log(log_csv, filtered_csv_path, separator=log_csv_separator, index=False)
         xes_path = _convert_csv_log_to_xes(
-            log_path,
+            filtered_csv_path,
             csv_separator=log_csv_separator,
             output_path=output_path,
             case_key=case_key,
@@ -51,37 +63,9 @@ def _prepare_log_as_xes(log_path, *, output_path, output_name, filter_log_by, lo
             timestamp_key=timestamp_key,
             output_name=f'{output_name}.xes',
         )
+        os.remove(filtered_csv_path)
 
-    if filter_log_by:
-        if xes_path is not None:
-            # Already converted above: filter the renamed log by label and re-convert.
-            log_csv = read_log(xes_path, separator=log_csv_separator, verbose=False)
-            log_csv = log_csv[log_csv[LABEL_KEY] == filter_log_by]
-            filtered_csv_path = os.path.join(output_path, f'{output_name}_tmp.csv')
-            write_log(log_csv, filtered_csv_path, separator=log_csv_separator, index=False)
-            xes_path = _convert_csv_log_to_xes(
-                filtered_csv_path,
-                csv_separator=log_csv_separator,
-                output_path=output_path,
-                case_key=case_key,
-                activity_key=activity_key,
-                timestamp_key=timestamp_key,
-                output_name=f'{output_name}.xes',
-            )
-            os.remove(filtered_csv_path)
-        else:
-            # `log_path` was already XES: filter cases directly with pm4py.
-            xes_log = pm4py.read_xes(str(log_path), return_legacy_log_object=True)
-            filtered_xes_log = pm4py.filter_event_attribute_values(
-                xes_log, attribute_key=LABEL_KEY, values=[filter_log_by], retain=True, level='case',
-            )
-            xes_path = os.path.join(output_path, f'{output_name}.xes')
-            write_log(filtered_xes_log, xes_path)
-
-    if xes_path is None:
-        return str(log_path), False
-
-    return xes_path, True
+    return xes_path
 
 
 def discover_declare_model(log_path, *, log_csv_separator, case_key, activity_key, output_path,
@@ -89,7 +73,7 @@ def discover_declare_model(log_path, *, log_csv_separator, case_key, activity_ke
                            filter_log_by, timestamp_key=GEN_TIMESTAMP_KEY):
     os.makedirs(output_path, exist_ok=True)
 
-    xes_path, is_temporary = _prepare_log_as_xes(
+    xes_path = _prepare_log_as_xes(
         log_path,
         output_path=output_path,
         output_name='log',
@@ -126,8 +110,7 @@ def discover_declare_model(log_path, *, log_csv_separator, case_key, activity_ke
     with open(output_file, 'w') as f:
         f.writelines(lines)
 
-    if is_temporary:
-        os.remove(xes_path)
+    os.remove(xes_path)
 
     return output_file
 
@@ -137,7 +120,7 @@ def conformance_checking(log_path, declare_model_path, *, output_path, output_na
                          timestamp_key=GEN_TIMESTAMP_KEY):
     os.makedirs(output_path, exist_ok=True)
 
-    xes_path, is_temporary = _prepare_log_as_xes(
+    xes_path = _prepare_log_as_xes(
         log_path,
         output_path=output_path,
         output_name=output_name,
@@ -156,8 +139,7 @@ def conformance_checking(log_path, declare_model_path, *, output_path, output_na
     basic_checker = MPDeclareAnalyzer(log=event_log, declare_model=declare_model, consider_vacuity=consider_vacuity)
     conf_check_res = basic_checker.run()
 
-    if is_temporary:
-        os.remove(xes_path)
+    os.remove(xes_path)
 
     return conf_check_res.get_metric(metric='state')
 

@@ -1,5 +1,5 @@
 from pathlib import Path
-from typing import Dict, List, Literal, Optional
+from typing import ClassVar, Dict, List, Literal, Optional, Tuple
 
 from pydantic import Field, field_validator, model_validator
 
@@ -7,7 +7,6 @@ from src.configs.config_base import Section, Tunable
 from src.configs.paths import resolve_path
 from src.evaluation.measures import LOG_DISTANCE_MEASURES
 from src.evaluation.methods import Method
-from src.models.trace_cvae.config import TraceCVAEConfig
 
 Measure = Literal[LOG_DISTANCE_MEASURES]
 
@@ -87,8 +86,8 @@ class TrainingConfig(Section):
     checkpoint_every: int
     batch_size: Tunable[int]
     lr: Tunable[float]
-    #: Cyclical KL annealing. `null` derives one cycle every 2500 epochs.
-    num_kl_annealing_cycles: Optional[int] = None
+    #: Number of cyclical KL annealing cycles.
+    kl_annealing_cycles: int = Field(ge=1)
     #: Fraction of each annealing cycle spent ramping the KL weight up. The rest of the
     #: cycle is held at the full weight, so this has to stay below 1: a cycle that ramps
     #: all the way to its end never reaches the full weight, and both early stopping and
@@ -104,13 +103,6 @@ class TrainingConfig(Section):
     kl_annealing_full_weight: float = Field(gt=0.0)
     #: `null` trains for the full `max_num_epochs`.
     early_stopping: Optional[EarlyStoppingConfig] = EarlyStoppingConfig()
-
-    @property
-    def kl_annealing_cycles(self) -> int:
-        if self.num_kl_annealing_cycles is not None:
-            return self.num_kl_annealing_cycles
-
-        return max(1, self.max_num_epochs // 2500)
 
     @model_validator(mode='after')
     def _check_kl_annealing_bounds(self) -> 'TrainingConfig':
@@ -256,13 +248,40 @@ class EvaluationConfig(Section):
         return self
 
 
+class ModelConfig(Section):
+    #: 'cvae' conditions generation on the trace label, 'vae' does not.
+    type: Literal['cvae', 'vae']
+    num_lstm_layers: Tunable[int]
+    attribute_embedding_dim: Tunable[int]
+    activity_embedding_dim: Tunable[int]
+    resource_embedding_dim: Tunable[int]
+    control_flow_dim: Tunable[int]
+    z_dim: Tunable[int]
+    dropout_p: Tunable[float]
+
+    #: Fields Ray Tune may grid search over; everything else is fixed per run.
+    TUNABLE_FIELDS: ClassVar[Tuple[str, ...]] = (
+        'num_lstm_layers',
+        'attribute_embedding_dim',
+        'activity_embedding_dim',
+        'resource_embedding_dim',
+        'control_flow_dim',
+        'z_dim',
+        'dropout_p',
+    )
+
+    @property
+    def is_conditional(self) -> bool:
+        return self.type == 'cvae'
+
+
 class TrainConfig(Section):
     """Everything `run_training.py` needs. Loaded by `src.configs.loader.load_training_config`."""
     seed: int
     paths: TrainPathsConfig
     dataset: DatasetConfig
     runtime: RuntimeConfig
-    model: TraceCVAEConfig
+    model: ModelConfig
     training: TrainingConfig
 
     def to_tune_param_space(self) -> dict:
@@ -275,7 +294,7 @@ class TrainConfig(Section):
         from ray import tune
 
         space = {
-            name: getattr(self.model, name) for name in type(self.model).TUNABLE_FIELDS
+            name: getattr(self.model, name) for name in ModelConfig.TUNABLE_FIELDS
         }
         space |= {
             'lr': self.training.lr,
@@ -301,11 +320,11 @@ class GenerateConfig(Section):
     seed: int
     paths: PathsConfig
     dataset: DatasetConfig
-    #: Checkpoint to generate from. `null` resolves the best model of the last training run.
-    model_path: Optional[Path] = None
+    #: Checkpoint to generate from.
+    model_path: Path
     generation: GenerationConfig
 
     @field_validator('model_path', mode='after')
     @classmethod
-    def _resolve(cls, value: Optional[Path]) -> Optional[Path]:
-        return resolve_path(value) if value is not None else None
+    def _resolve(cls, value: Path) -> Path:
+        return resolve_path(value)

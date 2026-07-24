@@ -19,9 +19,6 @@ def plot_trace_length_distribution(
     """
     os.makedirs(output_path, exist_ok=True)
 
-    # choose csv version of log
-    generated_log_path = str(generated_log_path).replace('.xes', '.csv', 1)
-
     original_log = read_log(original_dataset_path, separator=dataset_info.csv_separator, verbose=False)
     original_log_grouped_counts = original_log.groupby(dataset_info.trace_key).size().reset_index(name='counts')
     original_log_lens = original_log_grouped_counts['counts'].tolist()

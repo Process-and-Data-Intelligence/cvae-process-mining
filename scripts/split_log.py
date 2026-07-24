@@ -21,14 +21,9 @@ def split_random(log_path, *, output_path, split_perc, csv_sep, case_id_key):
 
     assert len(train_cases) + len(val_cases) + len(test_cases) == len(total_cases)
 
-    if str(log_path).endswith('.xes'):
-        write_log(train, os.path.join(output_path, 'train.xes'))
-        write_log(val, os.path.join(output_path, 'val.xes'))
-        write_log(test, os.path.join(output_path, 'test.xes'))
-    else:
-        write_log(train, os.path.join(output_path, 'train.csv'), separator=csv_sep)
-        write_log(val, os.path.join(output_path, 'val.csv'), separator=csv_sep)
-        write_log(test, os.path.join(output_path, 'test.csv'), separator=csv_sep)
+    write_log(train, os.path.join(output_path, 'train.csv'), separator=csv_sep)
+    write_log(val, os.path.join(output_path, 'val.csv'), separator=csv_sep)
+    write_log(test, os.path.join(output_path, 'test.csv'), separator=csv_sep)
 
 
 def split_temporal(log_path, *, output_path, split_perc, csv_sep, case_id_key, timestamp_key=GEN_TIMESTAMP_KEY):
@@ -61,84 +56,9 @@ def split_temporal(log_path, *, output_path, split_perc, csv_sep, case_id_key, t
 
     print(f'Train cases: {len(train_cases)}, Val cases: {len(val_cases)}, Test cases: {len(test_cases)}')
 
-    if str(log_path).endswith('.xes'):
-        write_log(train, os.path.join(output_path, 'train.xes'))
-        write_log(val, os.path.join(output_path, 'val.xes'))
-        write_log(test, os.path.join(output_path, 'test.xes'))
-    else:
-        write_log(train, os.path.join(output_path, 'train.csv'), separator=csv_sep, index=False)
-        write_log(val, os.path.join(output_path, 'val.csv'), separator=csv_sep, index=False)
-        write_log(test, os.path.join(output_path, 'test.csv'), separator=csv_sep, index=False)
-
-
-def split_temporal_arbitrary_num_splits(log_path, *, output_path, split_perc, csv_sep, case_id_key, timestamp_key=GEN_TIMESTAMP_KEY):
-        assert 0.9999999999 <= sum(split_perc) <= 1.0000000001
-
-        log = read_log(log_path, separator=csv_sep)
-
-        # sort cases by timestamp of first activity
-        cases = list(log[case_id_key].unique())
-        cases_by_start_time = { case: log[log[case_id_key] == case][timestamp_key].min() for case in cases }
-        cases_by_start_time = sorted(cases_by_start_time.items(), key=lambda item: item[1])
-
-        # split cases
-        splits = []
-        start = 0
-        for perc in split_perc:
-            end = start + int(len(cases) * perc)
-            split_cases = cases_by_start_time[start:end]
-            split_cases = [case[0] for case in split_cases]
-            split = log[log[case_id_key].isin(split_cases)]
-            splits.append(split)
-            start = end
-
-        for i, split in enumerate(splits):
-            split_cases = list(split[case_id_key].unique())
-            print(f'Split {i+1} cases: {len(split_cases)}')
-
-        # write splits to files
-        for i, split in enumerate(splits):
-                if str(log_path).endswith('.xes'):
-                        write_log(split, os.path.join(output_path, f'split_{i+1}.xes'))
-                else:
-                        write_log(split, os.path.join(output_path, f'split_{i+1}.csv'), separator=csv_sep)
-
-        print(f'Split case counts: {[len(split) for split in splits]}')
-
-
-def split_temporal_fixed_split_size(log_path, *, output_path, num_splits, split_size, csv_sep, case_id_key, timestamp_key=GEN_TIMESTAMP_KEY):
-    log = read_log(log_path, separator=csv_sep)
-
-    # sort cases by timestamp of first activity
-    cases = list(log[case_id_key].unique())
-    cases_by_start_time = { case: log[log[case_id_key] == case][timestamp_key].min() for case in cases }
-    cases_by_start_time = sorted(cases_by_start_time.items(), key=lambda item: item[1])
-
-    # split log into num_splits parts, each one containing split_size traces
-    # splits may have overlapping traces, the important thing is that every split has same size
-    splits = []
-    start = 0
-    step = (len(cases) - split_size) // (num_splits)
-    for i in range(num_splits):
-        end = start + split_size
-        split_cases = cases_by_start_time[start:end]
-        split_cases = [case[0] for case in split_cases]
-        split = log[log[case_id_key].isin(split_cases)]
-        splits.append(split)
-        start += step
-
-    for i, split in enumerate(splits):
-        split_cases = list(split[case_id_key].unique())
-        print(f'Split {i+1} cases: {len(split_cases)}')
-
-    # write splits to files
-    for i, split in enumerate(splits):
-        if str(log_path).endswith('.xes'):
-            write_log(split, os.path.join(output_path, f'split_{i+1}.xes'))
-        else:
-            write_log(split, os.path.join(output_path, f'split_{i+1}.csv'), separator=csv_sep)
-
-    print(f'Split case counts: {[len(split) for split in splits]}')
+    write_log(train, os.path.join(output_path, 'train.csv'), separator=csv_sep, index=False)
+    write_log(val, os.path.join(output_path, 'val.csv'), separator=csv_sep, index=False)
+    write_log(test, os.path.join(output_path, 'test.csv'), separator=csv_sep, index=False)
 
 
 if __name__ == '__main__':

@@ -3,24 +3,22 @@ import time
 from src.configs import build_dataset_info, build_generate_parser, load_generation_config
 from src.generation.generate_log import build_generation_context, generate_log
 from src.logs.io import write_log
-from src.models import build_model_from_checkpoint, load_checkpoint, resolve_model_path
+from src.models import build_model_from_checkpoint, load_checkpoint
 
 
 def main():
     args = build_generate_parser().parse_args()
     config = load_generation_config(args)
 
-    model_path = resolve_model_path(config.model_path, config.paths.output)
-    print(f'Generating from {model_path}')
-
-    checkpoint = load_checkpoint(model_path)
-    dataset_info = build_dataset_info(config.dataset, config.paths)
-
+    # Load the model from the checkpoint and set it to evaluation mode
+    print(f'Generating from {config.model_path}')
+    checkpoint = load_checkpoint(config.model_path)
     model = build_model_from_checkpoint(checkpoint)
     model.eval()
 
     # Built once and reused for every log: none of it depends on the traces sampled,
     # and building it re-reads the full and test logs from disk.
+    dataset_info = build_dataset_info(config.dataset, config.paths)
     encoding, dataset, test_dataset = build_generation_context(dataset_info)
 
     generated_dir = config.paths.output / 'gen'

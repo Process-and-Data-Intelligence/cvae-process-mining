@@ -68,7 +68,6 @@ def build_generate_parser() -> argparse.ArgumentParser:
     _add_shared_arguments(parser)
 
     parser.add_argument('-m', '--model', dest='model_path', default=None,
-                        help='Checkpoint to generate from. Defaults to the best model of '
-                             'the last training run, read from <output>/best_model.json.')
+                        help='Checkpoint to generate from.')
 
     return parser
